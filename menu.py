@@ -1,9 +1,7 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from pathlib import Path
 
-def get_main_menu_keyboard() -> InlineKeyboardMarkup:
-    """Клавиатура главного меню (единый источник правды)"""
-    return InlineKeyboardMarkup(inline_keyboard=[
+keyboard_menu = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="🎮 Играть", callback_data="games_list"),
             InlineKeyboardButton(text="🏆 Рейтинг", callback_data="leaderboard")
@@ -19,10 +17,10 @@ def get_main_menu_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-def get_main_menu_text(user_name: str) -> str:
+def get_main_menu_text(first_name):
     """Текст главного меню"""
     return f'''
-👋 Привет, {user_name}!
+👋 Привет, {first_name}!
 
 Я — GameBot, твой карманный игровой автомат.
 Меня почти невозможно обыграть, но вдруг у тебя получится :)
@@ -33,13 +31,12 @@ def get_main_menu_text(user_name: str) -> str:
 '''
 
 
-async def send_main_menu(message_or_callback_message, user_name: str):
-    """Отправляет главное меню (картинка + текст + клавиатура)"""
-    BASE_DIR = Path(__file__).resolve().parent   # c:\soft\projectX
-    MENU_IMAGE = BASE_DIR / "img" / "menu.jpg"
+async def send_main_menu(message_or_callback_message, first_name):
+    BASE_DIR = Path(__file__).resolve().parent
+    MENU_IMAGE = BASE_DIR / "img" / "menu.jpg" #опрелеление пути
     image = FSInputFile(MENU_IMAGE)
     await message_or_callback_message.answer_photo(
         image,
-        caption=get_main_menu_text(user_name),
-        reply_markup=get_main_menu_keyboard()
+        caption=get_main_menu_text(first_name),
+        reply_markup=keyboard_menu)
     )
