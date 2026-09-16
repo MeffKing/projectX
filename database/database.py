@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import Integer, String, func, select
+from sqlalchemy import BigInteger, Integer, String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -19,9 +19,9 @@ class Base(DeclarativeBase): #общий родитель, классы видя
 class User(Base): #структура базы
     __tablename__ = "users"
 
-    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    username: Mapped[Optional[str]] = mapped_column(String(33), default=None)
-    total_elo: Mapped[int] = mapped_column(Integer, default=800)
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    username: Mapped[Optional[str]] = mapped_column(String(64), default=None)
+    total_elo: Mapped[int] = mapped_column(Integer, default=800, index=True)
     total_wins: Mapped[int] = mapped_column(Integer, default=0)
     total_games: Mapped[int] = mapped_column(Integer, default=0)
 
@@ -38,7 +38,6 @@ async def get_or_create_user(session: AsyncSession, user_id, username):
     elif username and user.username != username:
         user.username = username
     await session.commit()
-    await session.refresh(user)
     return user
 
 
