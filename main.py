@@ -1,9 +1,11 @@
 from aiogram.filters import Command
-from aiogram.types import Message, FSInputFile, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
 from aiogram import Bot, Dispatcher, F
 
 from games import game_1
 from menu import send_main_menu
+from database import init_db, async_session, get_top_users
+from middlewares import UserMiddleware
 
 from dotenv import load_dotenv
 import os
@@ -15,13 +17,15 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-dp.include_router(game_1.router)
+user_middleware = UserMiddleware()
+dp.message.middleware(user_middleware)
+dp.callback_query.middleware(user_middleware)
 
+dp.include_router(game_1.router)
 
 @dp.message(Command("start"))
 async def cmd_start(message: Message):
-    await send_main_menu(message, message.from_user.first_name)
-
+    await send_main_menu(message, message.from_user.first_name, user_id=message.from_user.id, username=message.from_user.username)
 
 @dp.callback_query(F.data == "games_list")
 async def games_list_callback(callback_query: CallbackQuery):
@@ -31,12 +35,10 @@ async def games_list_callback(callback_query: CallbackQuery):
         [
             InlineKeyboardButton(text="Игра 1", callback_data="game_1"),
             InlineKeyboardButton(text="Игра 2", callback_data="game_2")
-        ],
-        [
+        ],[
             InlineKeyboardButton(text="Игра 3", callback_data="game_3"),
             InlineKeyboardButton(text="Игра 4", callback_data="game_4")
-        ]
-    ])
+        ]])
 
     await callback_query.message.answer("Выбирай игру 👇", reply_markup=keyboard_games)
 
@@ -68,21 +70,32 @@ async def game_4_callback(callback_query: CallbackQuery):
 @dp.callback_query(F.data == "leaderboard")
 async def leaderboard_callback(callback_query: CallbackQuery):
     await callback_query.answer()
+
+    async with async_session() as session:
+        top = await get_top_users(session, limit=10)
+
+    if not top:
+        await callback_query.message.answer("🏆 Пока никто не играл.")
+        return
+
+    lines = []
+    for i, u in enumerate(top, start=1):
+        name = u.username or f"id{u.user_id}"
+        lines.append(f"{i}. {name} — {u.total_elo} очков")
+
     await callback_query.message.answer(
-        "🏆 Таблица лидеров:\n\n"
-        "1. Пользователь1 - 1000 очков\n"
-        "2. Пользователь2 - 800 очков\n"
-        "3. Пользователь3 - 600 очков"
-    )
+        "🏆 Таблица лидеров:\n\n" + "\n".join(lines))
 
 
 @dp.callback_query(F.data == "profile")
-async def profile_callback(callback_query: CallbackQuery):
+async def profile_callback(callback_query: CallbackQuery, db_user):
     await callback_query.answer()
-    user_name = callback_query.from_user.first_name
+    name = db_user.username or callback_query.from_user.first_name
     await callback_query.message.answer(
-        f"👤 Профиль пользователя {user_name}\n\n"
-        f"Очки: 0\nИгр сыграно: 0\nПобед: 0"
+        f"👤 Профиль пользователя {name}\n\n"
+        f"Очки: {db_user.total_elo}\n"
+        f"Игр сыграно: {db_user.total_games}\n"
+        f"Побед: {db_user.total_wins}"
     )
 
 
@@ -111,6 +124,7 @@ async def help_callback(callback_query: CallbackQuery):
 
 
 async def main():
+    await init_db()
     await dp.start_polling(bot)
 
 

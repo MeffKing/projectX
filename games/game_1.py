@@ -1,13 +1,19 @@
 import json
 from pathlib import Path
 from random import choice
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message, CallbackQuery, FSInputFile
+
+from aiogram.types import InlineKeyboardMarkup,InlineKeyboardButton, Message, CallbackQuery
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.context import FSMContext
+
 from menu import send_main_menu
+from database import User, async_session
 
 router = Router()
+
+WIN_ELO = 10
+LOSS_ELO = 5
 
 # клавиатуры
 keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
@@ -18,11 +24,9 @@ keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
 ])
 
 keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
-    [
-        InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu"),
-        InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")
-    ]
-])
+    [InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")
+    ],[
+        InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")]])
 
 BASE_DIR = Path(__file__).resolve().parent
 VOPROSI_PATH = BASE_DIR / "voprosi_viktorina.json"
@@ -59,20 +63,39 @@ async def play_callback(callback_query: CallbackQuery, state: FSMContext):
     await callback_query.answer()
     await game_vict(callback_query.message, state)
 
-
 @router.message(QuizStates.waiting_for_answer)
-async def check_answer(message: Message, state: FSMContext):
+async def check_answer(message: Message, state, db_user: User):
     data = await state.get_data()
     correct_answer = data.get("correct_answer")
 
-    if message.text.strip().lower() == correct_answer.lower():
-        await message.answer("Правильно! Умничка)", reply_markup=keyboard_end)
+    is_win = message.text.strip().lower() == correct_answer.lower()
+
+    async with async_session() as session:
+        user = await session.get(User, db_user.user_id)
+        user.total_games += 1
+        if is_win:
+            user.total_wins += 1
+            user.total_elo += WIN_ELO
+        else:
+            user.total_elo -= LOSS_ELO
+        await session.commit()
+        new_elo = user.total_elo
+
+    if is_win:
+        await message.answer(
+            f"Правильно! Умничка)\n+{WIN_ELO} очков. Всего: {new_elo}",
+            reply_markup=keyboard_end
+        )
     else:
-        await message.answer(f"Неправильно!\nОтвет: {correct_answer}", reply_markup=keyboard_end)
+        await message.answer(
+            f"Неправильно!\nОтвет: {correct_answer}\n"
+            f"-{LOSS_ELO} очков. Всего: {new_elo}",
+            reply_markup=keyboard_end
+        )
 
     await state.clear()
 
-
 @router.callback_query(F.data == "game1_menu")
-async def menu_callback(callback_query: CallbackQuery, state: FSMContext):
-    await send_main_menu(callback_query.message, callback_query.message.from_user.first_name)
+async def menu_callback(callback_query, state):
+    await state.clear()
+    await send_main_menu(callback_query.message, callback_query.from_user.first_name, user_id=callback_query.from_user.id, username=callback_query.from_user.username)
