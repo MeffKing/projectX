@@ -1,7 +1,7 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from pathlib import Path
 
-from database import async_session, update_username
+from database import async_session, get_or_create_user
 
 
 keyboard_menu = InlineKeyboardMarkup(inline_keyboard=[
@@ -32,17 +32,12 @@ def get_main_menu_text(first_name):
 Что будем делать?
 '''
 
-
-async def send_main_menu(message_or_callback_message, first_name, user_id, username: str | None = None):
-    if user_id is not None: #исправить
+async def send_main_menu(message_or_callback, first_name, user_id, username: str | None = None):
+    if user_id is not None:
         async with async_session() as session:
-            await update_username(session, user_id, username)
+            await get_or_create_user(session, user_id, username)
 
     BASE_DIR = Path(__file__).resolve().parent
     MENU_IMAGE = BASE_DIR / "img" / "menu.jpg"
     image = FSInputFile(MENU_IMAGE)
-    await message_or_callback_message.answer_photo(
-        image,
-        caption=get_main_menu_text(first_name),
-        reply_markup=keyboard_menu,
-    )
+    await message_or_callback.answer_photo(image, caption=get_main_menu_text(first_name), reply_markup=keyboard_menu)

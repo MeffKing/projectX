@@ -6,8 +6,8 @@ from .database import (
     init_db,
     get_or_create_user,
     get_user,
-    update_username,
     get_top_users,
+    get_user_by_username,
 )
 
 __all__ = [
@@ -18,6 +18,6 @@ __all__ = [
     "init_db",
     "get_or_create_user",
     "get_user",
-    "update_username",
     "get_top_users",
+    "get_user_by_username",
 ]

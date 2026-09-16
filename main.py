@@ -1,10 +1,11 @@
 from aiogram.filters import Command
-from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram import Bot, Dispatcher, F
+from aiogram.fsm.state import State, StatesGroup
 
 from games import game_1
 from menu import send_main_menu
-from database import init_db, async_session, get_top_users
+from database import init_db, async_session, get_top_users, get_user_by_username
 from middlewares import UserMiddleware
 
 from dotenv import load_dotenv
@@ -17,19 +18,64 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
+#создание моста
 user_middleware = UserMiddleware()
 dp.message.middleware(user_middleware)
 dp.callback_query.middleware(user_middleware)
 
+#передает управление играм
 dp.include_router(game_1.router)
 
+def format_profile(u):
+    name = u.username or f"id{u.user_id}"
+    return (f"👤 Профиль пользователя @{name}\n\n"
+        f"Очки: {u.total_elo}\n"
+        f"Игр сыграно: {u.total_games}\n"
+        f"Побед: {u.total_wins}")
+
+async def send_profile(message, db_user):
+    await message.answer(format_profile(db_user))
+
 @dp.message(Command("start"))
-async def cmd_start(message: Message):
-    await send_main_menu(message, message.from_user.first_name, user_id=message.from_user.id, username=message.from_user.username)
+async def cmd_start(message):
+    user_msg = message.from_user
+    await send_main_menu(message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)
+
+@dp.message(Command("profile"))
+async def cmd_profile(message, db_user):
+    await send_profile(message, db_user)
+
+class FindStates(StatesGroup):
+    waiting_username = State()
+
+
+@dp.message(Command("find"))
+async def cmd_find(message, state):
+    await state.set_state(FindStates.waiting_username)
+    await message.answer("🔎 Введи юзернейм игрока (можно без @):")
+
+
+@dp.message(FindStates.waiting_username)
+async def process_find_username(message, state):
+    await state.clear()
+
+    raw = (message.text or "").strip().lstrip("@")
+    if not raw:
+        await message.answer("Некорректный юзернейм. Попробуй /find ещё раз.")
+        return
+
+    async with async_session() as session:
+        target = await get_user_by_username(session, raw)
+
+    if target is None:
+        await message.answer(f"😕 Игрок @{raw} не существует")
+        return
+
+    await send_profile(message, target)
 
 @dp.callback_query(F.data == "games_list")
-async def games_list_callback(callback_query: CallbackQuery):
-    await callback_query.answer()
+async def games_list_callback(callback_query):
+    await callback_query.answer() #убирает мигание кнопки
 
     keyboard_games = InlineKeyboardMarkup(inline_keyboard=[
         [
@@ -44,38 +90,38 @@ async def games_list_callback(callback_query: CallbackQuery):
 
 
 @dp.callback_query(F.data == "game_1")
-async def game_1_callback(callback_query: CallbackQuery):
+async def game_1_callback(callback_query):
     await callback_query.answer()
     await game_1.start(callback_query.message)
 
 
 @dp.callback_query(F.data == "game_2")
-async def game_2_callback(callback_query: CallbackQuery):
+async def game_2_callback(callback_query):
     await callback_query.answer()
     # TODO: запуск игры 2
 
 
 @dp.callback_query(F.data == "game_3")
-async def game_3_callback(callback_query: CallbackQuery):
+async def game_3_callback(callback_query):
     await callback_query.answer()
     # TODO: запуск игры 3
 
 
 @dp.callback_query(F.data == "game_4")
-async def game_4_callback(callback_query: CallbackQuery):
+async def game_4_callback(callback_query):
     await callback_query.answer()
     # TODO: запуск игры 4
 
 
 @dp.callback_query(F.data == "leaderboard")
-async def leaderboard_callback(callback_query: CallbackQuery):
+async def leaderboard_callback(callback_query):
     await callback_query.answer()
 
     async with async_session() as session:
         top = await get_top_users(session, limit=10)
 
     if not top:
-        await callback_query.message.answer("🏆 Пока никто не играл.")
+        await callback_query.message.answer("🏆 Пока никто не играл :(")
         return
 
     lines = []
@@ -88,30 +134,24 @@ async def leaderboard_callback(callback_query: CallbackQuery):
 
 
 @dp.callback_query(F.data == "profile")
-async def profile_callback(callback_query: CallbackQuery, db_user):
+async def profile_callback(callback_query, db_user):
     await callback_query.answer()
-    name = db_user.username or callback_query.from_user.first_name
-    await callback_query.message.answer(
-        f"👤 Профиль пользователя {name}\n\n"
-        f"Очки: {db_user.total_elo}\n"
-        f"Игр сыграно: {db_user.total_games}\n"
-        f"Побед: {db_user.total_wins}"
-    )
+    await send_profile(callback_query.message, db_user)
 
 
 @dp.callback_query(F.data == "achievements")
-async def achievements_callback(callback_query: CallbackQuery):
+async def achievements_callback(callback_query):
     await callback_query.answer()
-    await callback_query.message.answer("🎁 Достижения:\n\nПока пусто...")
+    await callback_query.message.answer("🎁 Достижения:\n\nСкоро...(наверное)")
 
 
 @dp.callback_query(F.data == "help")
-async def help_callback(callback_query: CallbackQuery):
+async def help_callback(callback_query):
     await callback_query.answer()
     help_text = '''
 ❓ Помощь по играм:
 
-Викторина - отвечайте на вопросы и поднимайтесь выше в рейтинге
+🤔 Викторина - отвечайте на вопросы и тренируйте свои навыки
 🎰 Слоты - классический игровой автомат
 🎲 Кубики - бросайте кубики и угадывайте результат
 🎯 Дартс - бросайте дротики и набирайте очки
@@ -126,7 +166,6 @@ async def help_callback(callback_query: CallbackQuery):
 async def main():
     await init_db()
     await dp.start_polling(bot)
-
 
 if __name__ == "__main__":
     asyncio.run(main())
