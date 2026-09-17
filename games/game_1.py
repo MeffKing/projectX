@@ -24,8 +24,8 @@ keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
     [InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")]
 ])
 
-WIN_ELO = 10
-LOSS_ELO = 5
+WIN_ELO = 15
+LOSS_ELO = 2
 
 BASE_DIR = Path(__file__).resolve().parent
 VOPROSI_PATH = BASE_DIR / "voprosi_viktorina.json"
