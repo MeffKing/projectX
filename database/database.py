@@ -12,11 +12,11 @@ DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
 engine = create_async_engine(DATABASE_URL, echo=False)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
-class Base(DeclarativeBase): #общий родитель, классы видят друг друга
+class Base(DeclarativeBase):  # общий родитель, классы видят друг друга
     pass
 
 
-class User(Base): #структура базы
+class User(Base):  # структура базы
     __tablename__ = "users"
 
     user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -30,6 +30,7 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+
 async def get_or_create_user(session: AsyncSession, user_id, username):
     user = await session.get(User, user_id)
     if user is None:
@@ -41,13 +42,28 @@ async def get_or_create_user(session: AsyncSession, user_id, username):
     return user
 
 
-async def get_user(session: AsyncSession, user_id):
+async def update_stats(session, user_id, win_elo, loss_elo, win):
+    user = await session.get(User, user_id)
+    if user is None:
+        return None
+    user.total_games += 1
+    if win:
+        user.total_wins += 1
+        user.total_elo += win_elo
+    else:
+        user.total_elo = max(0, user.total_elo - loss_elo)
+    await session.flush()
+    return user
+
+
+async def get_user(session, user_id):
     return await session.get(User, user_id)
 
-async def get_user_by_username(session: AsyncSession, username: str):
+async def get_user_by_username(session, username):
     result = await session.execute(select(User).where(func.lower(User.username) == username.lower()))
     return result.scalar_one_or_none()
 
-async def get_top_users(session: AsyncSession, limit: int = 10):
+
+async def get_top_users(session, limit: int = 10):
     result = await session.execute(select(User).order_by(User.total_elo.desc()).limit(limit))
     return list(result.scalars().all())

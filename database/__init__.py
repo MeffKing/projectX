@@ -8,6 +8,7 @@ from .database import (
     get_user,
     get_top_users,
     get_user_by_username,
+    update_stats,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "get_user",
     "get_top_users",
     "get_user_by_username",
+    "update_stats",
 ]

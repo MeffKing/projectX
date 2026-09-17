@@ -5,7 +5,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from games import game_1
 from menu import send_main_menu
-from database import init_db, async_session, get_top_users, get_user_by_username
+from database import init_db, async_session, get_top_users, get_user_by_username, get_user, get_or_create_user
 from middlewares import UserMiddleware
 
 from dotenv import load_dotenv
@@ -18,36 +18,42 @@ BOT_TOKEN = os.environ["BOT_TOKEN"]
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
 
-#создание моста
+# настройка моста
 user_middleware = UserMiddleware()
 dp.message.middleware(user_middleware)
 dp.callback_query.middleware(user_middleware)
 
-#передает управление играм
+# передает управление играм
 dp.include_router(game_1.router)
 
 def format_profile(u):
+    winrate = 100*u.total_wins/u.total_games
     name = u.username or f"id{u.user_id}"
     return (f"👤 Профиль пользователя @{name}\n\n"
-        f"Очки: {u.total_elo}\n"
-        f"Игр сыграно: {u.total_games}\n"
-        f"Побед: {u.total_wins}")
+            f"Очки: {u.total_elo}\n"
+            f"Побед: {u.total_wins}\n"
+            f"Игр сыграно: {u.total_games}\n"
+            f"Винрейт: {winrate:.1f}%")
 
-async def send_profile(message, db_user):
-    await message.answer(format_profile(db_user))
+async def send_profile(message, user_id, username: str | None):
+    async with async_session() as session:
+        user = await get_or_create_user(session, user_id, username)
+    await message.answer(format_profile(user))
+
 
 @dp.message(Command("start"))
 async def cmd_start(message):
     user_msg = message.from_user
-    await send_main_menu(message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)
+    await send_main_menu(message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username,)
+
 
 @dp.message(Command("profile"))
-async def cmd_profile(message, db_user):
-    await send_profile(message, db_user)
+async def cmd_profile(message, user_id, username: str | None):
+    await send_profile(message, user_id, username)
+
 
 class FindStates(StatesGroup):
     waiting_username = State()
-
 
 @dp.message(Command("find"))
 async def cmd_find(message, state):
@@ -61,7 +67,7 @@ async def process_find_username(message, state):
 
     raw = (message.text or "").strip().lstrip("@")
     if not raw:
-        await message.answer("Некорректный юзернейм. Попробуй /find ещё раз.")
+        await message.answer("Некорректный юзернейм. Попробуй ещё раз")
         return
 
     async with async_session() as session:
@@ -71,20 +77,23 @@ async def process_find_username(message, state):
         await message.answer(f"😕 Игрок @{raw} не существует")
         return
 
-    await send_profile(message, target)
+    await message.answer(format_profile(target))
+
 
 @dp.callback_query(F.data == "games_list")
 async def games_list_callback(callback_query):
-    await callback_query.answer() #убирает мигание кнопки
+    await callback_query.answer()  # убирает мигание кнопки
 
     keyboard_games = InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text="Игра 1", callback_data="game_1"),
+            InlineKeyboardButton(text="Викторина", callback_data="game_1"),
             InlineKeyboardButton(text="Игра 2", callback_data="game_2")
-        ],[
+        ],
+        [
             InlineKeyboardButton(text="Игра 3", callback_data="game_3"),
             InlineKeyboardButton(text="Игра 4", callback_data="game_4")
-        ]])
+        ],
+    ])
 
     await callback_query.message.answer("Выбирай игру 👇", reply_markup=keyboard_games)
 
@@ -129,14 +138,13 @@ async def leaderboard_callback(callback_query):
         name = u.username or f"id{u.user_id}"
         lines.append(f"{i}. {name} — {u.total_elo} очков")
 
-    await callback_query.message.answer(
-        "🏆 Таблица лидеров:\n\n" + "\n".join(lines))
+    await callback_query.message.answer("🏆 Таблица лидеров:\n\n" + "\n".join(lines))
 
 
 @dp.callback_query(F.data == "profile")
-async def profile_callback(callback_query, db_user):
+async def profile_callback(callback_query, user_id, username: str | None):
     await callback_query.answer()
-    await send_profile(callback_query.message, db_user)
+    await send_profile(callback_query.message, user_id, username)
 
 
 @dp.callback_query(F.data == "achievements")
@@ -166,6 +174,7 @@ async def help_callback(callback_query):
 async def main():
     await init_db()
     await dp.start_polling(bot)
+
 
 if __name__ == "__main__":
     asyncio.run(main())
