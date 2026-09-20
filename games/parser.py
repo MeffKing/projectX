@@ -1,3 +1,5 @@
+#требуются pip install requests==2.34.2 beautifulsoup4==4.15.0
+#
 from re import match, IGNORECASE
 from requests import get
 from bs4 import BeautifulSoup
