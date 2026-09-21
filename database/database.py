@@ -64,18 +64,13 @@ async def hide_username(session: AsyncSession, user_id: int):
     await session.commit()
     return user
 
-async def get_user(session, user_id):
+async def get_user_by_id(session, user_id: int):
     return await session.get(User, user_id)
 
 async def get_user_by_username(session, username):
     result = await session.execute(
         select(User).where(func.lower(User.username) == username.lower(), User.hide_username == False))
     return result.scalar_one_or_none()
-
-
-async def get_user_by_id(session, user_id: int):
-    return await session.get(User, user_id)
-
 
 async def get_top_users(session, limit: int = 10):
     result = await session.execute(select(User).order_by(User.total_elo.desc()).limit(limit))

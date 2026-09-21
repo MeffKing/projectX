@@ -5,7 +5,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from games import game_1
 from menu import send_main_menu
-from database import init_db, async_session, get_top_users, get_user_by_username, get_user, get_or_create_user, hide_username
+from database import init_db, async_session, get_top_users, get_user_by_username, get_user_by_id, get_or_create_user, hide_username
 from middlewares import UserMiddleware
 
 from dotenv import load_dotenv
@@ -43,11 +43,7 @@ async def send_profile(message, user_id, username: str | None):
         user = await get_or_create_user(session, user_id, username)
 
     kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(
-            text="Показать юзернейм" if user.hide_username else "Скрыть юзернейм",
-            callback_data="toggle_hide_username",
-        )]
-    ])
+        [InlineKeyboardButton(text="Показать юзернейм" if user.hide_username else "Скрыть юзернейм", callback_data="toggle_hide_username")]])
 
     await message.answer(format_profile(user), reply_markup=kb)
 

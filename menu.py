@@ -13,7 +13,9 @@ keyboard_menu = InlineKeyboardMarkup(inline_keyboard=[
         InlineKeyboardButton(text="🎁 Достижения", callback_data="achievements")
     ],[
         InlineKeyboardButton(text="👤 Мой профиль", callback_data="profile"),
-        InlineKeyboardButton(text="❓ Помощь", callback_data="help")]])
+        InlineKeyboardButton(text="❓ Помощь", callback_data="help")
+    ]
+])
 
 
 def get_main_menu_text(first_name):

@@ -20,8 +20,11 @@ keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
 ])
 
 keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
-    [InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")],
-    [InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")]
+    [
+        InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")
+    ],[
+        InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")
+    ]
 ])
 
 WIN_ELO = 15
