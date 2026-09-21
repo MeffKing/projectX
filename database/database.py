@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Optional
 
-from sqlalchemy import BigInteger, Integer, String, func, select
+from sqlalchemy import BigInteger, Boolean, Integer, String, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -16,7 +16,7 @@ class Base(DeclarativeBase):  # общий родитель, классы вид
     pass
 
 
-class User(Base):  # структура базы
+class User(Base):
     __tablename__ = "users"
 
     user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -24,6 +24,7 @@ class User(Base):  # структура базы
     total_elo: Mapped[int] = mapped_column(Integer, default=800, index=True)
     total_wins: Mapped[int] = mapped_column(Integer, default=0)
     total_games: Mapped[int] = mapped_column(Integer, default=0)
+    hide_username: Mapped[bool] = mapped_column(Boolean, default=False) 
 
 
 async def init_db():
@@ -55,13 +56,25 @@ async def update_stats(session, user_id, win_elo, loss_elo, win):
     await session.flush()
     return user
 
+async def hide_username(session: AsyncSession, user_id: int):
+    user = await session.get(User, user_id)
+    if user is None:
+        return None
+    user.hide_username = not user.hide_username
+    await session.commit()
+    return user
 
 async def get_user(session, user_id):
     return await session.get(User, user_id)
 
 async def get_user_by_username(session, username):
-    result = await session.execute(select(User).where(func.lower(User.username) == username.lower()))
+    result = await session.execute(
+        select(User).where(func.lower(User.username) == username.lower(), User.hide_username == False))
     return result.scalar_one_or_none()
+
+
+async def get_user_by_id(session, user_id: int):
+    return await session.get(User, user_id)
 
 
 async def get_top_users(session, limit: int = 10):

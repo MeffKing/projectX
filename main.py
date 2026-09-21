@@ -5,7 +5,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from games import game_1
 from menu import send_main_menu
-from database import init_db, async_session, get_top_users, get_user_by_username, get_user, get_or_create_user
+from database import init_db, async_session, get_top_users, get_user_by_username, get_user, get_or_create_user, hide_username
 from middlewares import UserMiddleware
 
 from dotenv import load_dotenv
@@ -27,18 +27,29 @@ dp.callback_query.middleware(user_middleware)
 dp.include_router(game_1.router)
 
 def format_profile(u):
-    winrate = 100*u.total_wins/u.total_games
+    winrate = 100*u.total_wins/u.total_games if u.total_games else 0.0
     name = u.username or f"id{u.user_id}"
+    hide_status = "вкл 🔒" if u.hide_username else "выкл 🔓"
     return (f"👤 Профиль пользователя @{name}\n\n"
+            f"🆔 ID: {u.user_id}\n"
             f"Очки: {u.total_elo}\n"
             f"Побед: {u.total_wins}\n"
             f"Игр сыграно: {u.total_games}\n"
-            f"Винрейт: {winrate:.1f}%")
+            f"Винрейт: {winrate:.1f}%\n"
+            f"Скрытие юзернейма в топе: {hide_status}")
 
 async def send_profile(message, user_id, username: str | None):
     async with async_session() as session:
         user = await get_or_create_user(session, user_id, username)
-    await message.answer(format_profile(user))
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(
+            text="Показать юзернейм" if user.hide_username else "Скрыть юзернейм",
+            callback_data="toggle_hide_username",
+        )]
+    ])
+
+    await message.answer(format_profile(user), reply_markup=kb)
 
 
 @dp.message(Command("start"))
@@ -71,10 +82,24 @@ async def process_find_username(message, state):
         return
 
     async with async_session() as session:
-        target = await get_user_by_username(session, raw)
+        target = None
+        id_candidate = raw
+        if id_candidate.lower().startswith("id"):
+            id_candidate = id_candidate[2:]
+
+        if id_candidate.isdigit():
+            target = await get_user_by_id(session, int(id_candidate))
+
+        #если не нашло по ID ищем через юз
+        if target is None:
+            target = await get_user_by_username(session, raw)
 
     if target is None:
-        await message.answer(f"😕 Игрок @{raw} не существует")
+        await message.answer(
+            f"😕 Игрок «{raw}» не найден.\n\n"
+            "Возможно, он скрыл юзернейм - попробуй найти по его ID "
+            "(например, `id12345` или просто `12345`).",
+            parse_mode="Markdown")
         return
 
     await message.answer(format_profile(target))
@@ -135,11 +160,29 @@ async def leaderboard_callback(callback_query):
 
     lines = []
     for i, u in enumerate(top, start=1):
-        name = u.username or f"id{u.user_id}"
+        if u.hide_username or not u.username:
+            name = f"id{u.user_id}"
+        else:
+            name = u.username
         lines.append(f"{i}. {name} — {u.total_elo} очков")
 
     await callback_query.message.answer("🏆 Таблица лидеров:\n\n" + "\n".join(lines))
 
+@dp.callback_query(F.data == "toggle_hide_username")
+async def toggle_hide_username_callback(callback_query, user_id, username: str | None):
+    await callback_query.answer()
+
+    async with async_session() as session:
+        await get_or_create_user(session, user_id, username)
+        user = await hide_username(session, user_id)
+
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Показать юзернейм" if user.hide_username else "Скрыть юзернейм", callback_data="toggle_hide_username")]])
+
+    try:
+        await callback_query.message.edit_text(format_profile(user), reply_markup=kb)
+    except Exception:
+        await callback_query.message.answer(format_profile(user), reply_markup=kb)
 
 @dp.callback_query(F.data == "profile")
 async def profile_callback(callback_query, user_id, username: str | None):
