@@ -47,8 +47,7 @@ class QuizStates(StatesGroup):
 async def start(message):
     await message.answer(
         "Это викторина! Я задаю вопрос, а ты на него отвечаешь.\n"
-        "Я только учусь, так что пока не понимаю изменённые слова.\n" #И это тоже, у нас ведь изменены уже вопросы
-        "Так что пожалуйста, отвечай в именительном падеже единственного числа :)", reply_markup=keyboard_start) #Удали это пж
+        "Готов начинать? 😉", reply_markup=keyboard_start)
 
 
 async def game_vict(message, state):
@@ -77,7 +76,7 @@ async def check_answer(message, state, user_id, username: str | None):
     correct_answer = data.get("correct_answer")
 
     if message.text is None:
-        await message.answer("Пока я умею понимать только текст :(")
+        await message.answer("Пока я умею понимать только текст. Напиши ещё раз :)")
         return
 
     is_win = message.text.strip().lower() == correct_answer.lower()
@@ -104,7 +103,8 @@ async def check_answer(message, state, user_id, username: str | None):
 
 
 @router.callback_query(F.data == "game1_menu")
-async def menu_callback(callback_query, state):
+async def go_to_menu(callback_query, state):
+    await callback_query.answer()
     await state.clear()
     user_msg = callback_query.from_user
     await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)

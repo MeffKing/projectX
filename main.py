@@ -3,7 +3,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram import Bot, Dispatcher, F
 from aiogram.fsm.state import State, StatesGroup
 
-from games import game_1
+from games import game_1, game_2
 from menu import send_main_menu
 from database import init_db, async_session, get_top_users, get_user_by_username, get_user_by_id, get_or_create_user, hide_username
 from middlewares import UserMiddleware
@@ -25,6 +25,7 @@ dp.callback_query.middleware(user_middleware)
 
 # передает управление играм
 dp.include_router(game_1.router)
+dp.include_router(game_2.router)
 
 def format_profile(u):
     winrate = 100*u.total_wins/u.total_games if u.total_games else 0.0
@@ -94,8 +95,7 @@ async def process_find_username(message, state):
         await message.answer(
             f"😕 Игрок «{raw}» не найден.\n\n"
             "Возможно, он скрыл юзернейм - попробуй найти по его ID "
-            "(например, `id12345` или просто `12345`).",
-            parse_mode="Markdown")
+            "(например, `id12345` или просто `12345`).", parse_mode="Markdown")
         return
 
     await message.answer(format_profile(target))
@@ -109,8 +109,7 @@ async def games_list_callback(callback_query):
         [
             InlineKeyboardButton(text="Викторина", callback_data="game_1"),
             InlineKeyboardButton(text="Игра 2", callback_data="game_2")
-        ],
-        [
+        ],[
             InlineKeyboardButton(text="Игра 3", callback_data="game_3"),
             InlineKeyboardButton(text="Игра 4", callback_data="game_4")
         ],
@@ -128,7 +127,7 @@ async def game_1_callback(callback_query):
 @dp.callback_query(F.data == "game_2")
 async def game_2_callback(callback_query):
     await callback_query.answer()
-    # TODO: запуск игры 2
+    await game_2.start(callback_query.message)
 
 
 @dp.callback_query(F.data == "game_3")

@@ -3,7 +3,6 @@ from pathlib import Path
 
 from database import async_session, get_or_create_user
 
-
 keyboard_menu = InlineKeyboardMarkup(inline_keyboard=[
     [
         InlineKeyboardButton(text="🎮 Играть", callback_data="games_list"),
