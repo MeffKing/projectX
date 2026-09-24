@@ -158,7 +158,7 @@ async def leaderboard_callback(callback_query):
         if u.hide_username or not u.username:
             name = f"id{u.user_id}"
         else:
-            name = u.username
+            name = "@"+u.username
         lines.append(f"{i}. {name} — {u.total_elo} очков")
 
     await callback_query.message.answer("🏆 Таблица лидеров:\n\n" + "\n".join(lines))

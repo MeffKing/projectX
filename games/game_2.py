@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from random import choice
 
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
 
@@ -32,6 +32,9 @@ LOSS_ELO = 5
 BASE_DIR = Path(__file__).resolve().parent
 HANGMAN_PATH = BASE_DIR / "rus_words.txt"
 
+IMG_DIR = Path(__file__).resolve().parent.parent
+GAME_1_IMAGE = IMG_DIR / "img" / "game_2.jpg"
+image = FSInputFile(GAME_1_IMAGE)
 
 try:
     with open(HANGMAN_PATH, "r", encoding="utf-8") as f:
@@ -45,8 +48,7 @@ class HangmanStates(StatesGroup):
 
 
 async def start(message):
-    await message.answer(
-        "Это виселица! Я загадываю слово, а ты пытаешься угадать его.\n"
+    await message.answer_photo(image, caption="Это виселица! Я загадываю слово, а ты пытаешься угадать его.\n"
         "Ты называешь букву, а я говорю, есть ли она в слове.", reply_markup=keyboard_start)
 
 

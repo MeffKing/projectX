@@ -32,7 +32,7 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
 
 
-async def get_or_create_user(session: AsyncSession, user_id, username):
+async def get_or_create_user(session, user_id, username):
     user = await session.get(User, user_id)
     if user is None:
         user = User(user_id=user_id, username=username)
@@ -56,7 +56,7 @@ async def update_stats(session, user_id, win_elo, loss_elo, win):
     await session.flush()
     return user
 
-async def hide_username(session: AsyncSession, user_id: int):
+async def hide_username(session, user_id):
     user = await session.get(User, user_id)
     if user is None:
         return None
@@ -64,7 +64,7 @@ async def hide_username(session: AsyncSession, user_id: int):
     await session.commit()
     return user
 
-async def get_user_by_id(session, user_id: int):
+async def get_user_by_id(session, user_id):
     return await session.get(User, user_id)
 
 async def get_user_by_username(session, username):

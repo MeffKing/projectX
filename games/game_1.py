@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 from random import choice
 
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
 
@@ -33,6 +33,11 @@ LOSS_ELO = 2
 BASE_DIR = Path(__file__).resolve().parent
 VOPROSI_PATH = BASE_DIR / "voprosi_viktorina.json"
 
+
+IMG_DIR = Path(__file__).resolve().parent.parent
+GAME_1_IMAGE = IMG_DIR / "img" / "game_1.jpg"
+image = FSInputFile(GAME_1_IMAGE)
+    
 try:
     with open(VOPROSI_PATH, "r", encoding="utf-8") as f:
         voprosi_otveti = json.load(f)
@@ -45,8 +50,7 @@ class QuizStates(StatesGroup):
 
 
 async def start(message):
-    await message.answer(
-        "Это викторина! Я задаю вопрос, а ты на него отвечаешь.\n"
+    await message.answer_photo(image, caption="Это викторина! Я задаю вопрос, а ты на него отвечаешь.\n"
         "Готов начинать? 😉", reply_markup=keyboard_start)
 
 

@@ -148,7 +148,7 @@ activemq-data/
 *.sage.py
 
 # Environments
-.bak
+games/a.py.bak
 .env
 .env
 .envrc
