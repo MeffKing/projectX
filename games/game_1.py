@@ -8,10 +8,10 @@ from aiogram.fsm.state import State, StatesGroup
 
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
+from games.game_control import try_exit
 
 router = Router()
 
-# клавиатуры
 keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
     [
         InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu"),
@@ -22,7 +22,7 @@ keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
 keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
     [
         InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")
-    ],[
+    ], [
         InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")
     ]
 ])
@@ -33,11 +33,10 @@ LOSS_ELO = 2
 BASE_DIR = Path(__file__).resolve().parent
 VOPROSI_PATH = BASE_DIR / "voprosi_viktorina.json"
 
-
 IMG_DIR = Path(__file__).resolve().parent.parent
 GAME_1_IMAGE = IMG_DIR / "img" / "game_1.jpg"
 image = FSInputFile(GAME_1_IMAGE)
-    
+
 try:
     with open(VOPROSI_PATH, "r", encoding="utf-8") as f:
         voprosi_otveti = json.load(f)
@@ -50,8 +49,7 @@ class QuizStates(StatesGroup):
 
 
 async def start(message):
-    await message.answer_photo(image, caption="Это викторина! Я задаю вопрос, а ты на него отвечаешь.\n"
-        "Готов начинать? 😉", reply_markup=keyboard_start)
+    await message.answer_photo(image, caption="Это викторина! Я задаю вопрос, а ты на него отвечаешь.\nГотов начинать? 🙂", reply_markup=keyboard_start)
 
 
 async def game_vict(message, state):
@@ -62,7 +60,7 @@ async def game_vict(message, state):
     vopros = choice(list(voprosi_otveti.keys()))
     otvet = voprosi_otveti[vopros]
 
-    await state.update_data(correct_answer=otvet)
+    await state.update_data(correct_answer=otvet, game_id=1)
     await state.set_state(QuizStates.waiting_for_answer)
 
     await message.answer(f"{vopros}\n\nВаш ответ:")
@@ -71,6 +69,9 @@ async def game_vict(message, state):
 @router.callback_query(F.data == "game1_play")
 async def play_callback(callback_query, state):
     await callback_query.answer()
+    if await try_exit(state, callback_query.message):
+        return
+    
     await game_vict(callback_query.message, state)
 
 
@@ -89,7 +90,7 @@ async def check_answer(message, state, user_id, username: str | None):
         await get_or_create_user(session, user_id, username)
         user = await update_stats(session, user_id, WIN_ELO, LOSS_ELO, is_win)
         if user is None:
-            await message.answer("Что-то пошло не так, пользователь не найден :(")
+            await message.answer("Что-то пошло не так, мы не смогли найти ваш профиль :(")
             await state.clear()
             return
         new_elo = user.total_elo
@@ -109,6 +110,9 @@ async def check_answer(message, state, user_id, username: str | None):
 @router.callback_query(F.data == "game1_menu")
 async def go_to_menu(callback_query, state):
     await callback_query.answer()
+    if await try_exit(state, callback_query.message):
+        return
+
     await state.clear()
     user_msg = callback_query.from_user
     await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)
