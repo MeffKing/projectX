@@ -3,7 +3,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram import Bot, Dispatcher, F
 from aiogram.fsm.state import State, StatesGroup
 
-from games import game_1, game_2, game_control
+from games import game_1, game_2, game_3, game_control
 from games.game_control import try_exit
 from menu import send_main_menu
 from database import init_db, async_session, get_top_users, get_user_by_username, get_user_by_id, get_or_create_user, hide_username
@@ -26,6 +26,7 @@ dp.callback_query.middleware(user_middleware)
 # управление играми и модуль выхода
 dp.include_router(game_1.router)
 dp.include_router(game_2.router)
+dp.include_router(game_3.router)
 dp.include_router(game_control.router)
 
 
@@ -121,7 +122,7 @@ async def games_list_callback(callback_query, state):
     keyboard_games = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="Викторина", callback_data="game_1"),
-            InlineKeyboardButton(text="Игра 2", callback_data="game_2")
+            InlineKeyboardButton(text="Виселица", callback_data="game_2")
         ],[
             InlineKeyboardButton(text="Игра 3", callback_data="game_3"),
             InlineKeyboardButton(text="Игра 4", callback_data="game_4")
@@ -152,7 +153,7 @@ async def game_3_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
-    # TODO: запуск игры 3
+    await game_3.start(callback_query.message)
 
 
 @dp.callback_query(F.data == "game_4")
