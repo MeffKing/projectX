@@ -99,7 +99,6 @@ async def process_find_username(message, state):
         if id_candidate.isdigit():
             target = await get_user_by_id(session, int(id_candidate))
 
-        #если не нашло по ID ищем через юз
         if target is None:
             target = await get_user_by_username(session, raw)
 
@@ -124,7 +123,7 @@ async def games_list_callback(callback_query, state):
             InlineKeyboardButton(text="Викторина", callback_data="game_1"),
             InlineKeyboardButton(text="Виселица", callback_data="game_2")
         ],[
-            InlineKeyboardButton(text="Игра 3", callback_data="game_3"),
+            InlineKeyboardButton(text="Крестики-Нолики", callback_data="game_3"),
             InlineKeyboardButton(text="Игра 4", callback_data="game_4")
         ],
     ])
@@ -214,14 +213,6 @@ async def profile_callback(callback_query, state, user_id, username: str | None)
     if await try_exit(state, callback_query.message):
         return
     await send_profile(callback_query.message, user_id, username)
-
-
-@dp.callback_query(F.data == "achievements")
-async def achievements_callback(callback_query, state):
-    await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
-    await callback_query.message.answer("🎁 Достижения:\n\nСкоро...(наверное)")
 
 
 @dp.callback_query(F.data == "help")
