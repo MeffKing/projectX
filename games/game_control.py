@@ -9,6 +9,7 @@ router = Router()
 GAME_ELO = {
     1: (15, 2),
     2: (10, 5),
+    3: (20, 10),
 }
 
 _pending_exits: dict[int, dict] = {}
@@ -59,7 +60,7 @@ async def confirm_exit_yes(callback_query, state, user_id, username):
     pending = _pending_exits.pop(user_id, None)
 
     if pending is None:
-        await callback_query.answer("Нечего отменять", show_alert=True)
+        await callback_query.answer("Вы не в игре", show_alert=True)
         await state.clear()
         return
 

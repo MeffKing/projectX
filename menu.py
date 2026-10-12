@@ -8,9 +8,6 @@ keyboard_menu = InlineKeyboardMarkup(inline_keyboard=[
         InlineKeyboardButton(text="🎮 Играть", callback_data="games_list"),
         InlineKeyboardButton(text="🏆 Рейтинг", callback_data="leaderboard")
     ],[
-        InlineKeyboardButton(text="👤 Профиль", callback_data="profile"),
-        InlineKeyboardButton(text="🎁 Достижения", callback_data="achievements")
-    ],[
         InlineKeyboardButton(text="👤 Мой профиль", callback_data="profile"),
         InlineKeyboardButton(text="❓ Помощь", callback_data="help")
     ]
