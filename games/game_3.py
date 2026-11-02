@@ -1,4 +1,4 @@
-import asynsio
+import asyncio
 from math import inf
 from pathlib import Path
 from random import choice, randint
@@ -6,6 +6,7 @@ from random import choice, randint
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.enums import ChatAction
 
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
@@ -16,16 +17,13 @@ router = Router()
 keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
     [
         InlineKeyboardButton(text="◀️ В меню", callback_data="game3_menu"),
-        InlineKeyboardButton(text="Начать", callback_data="game3_play")
+        InlineKeyboardButton(text="Начать", callback_data="game3_play"),
     ]
 ])
 
 keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
-    [
-        InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game3_play")
-    ], [
-        InlineKeyboardButton(text="◀️ В меню", callback_data="game3_menu")
-    ]
+    [InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game3_play")],
+    [InlineKeyboardButton(text="◀️ В меню", callback_data="game3_menu")],
 ])
 
 WIN_ELO = 20
@@ -40,25 +38,22 @@ IMG_DIR = Path(__file__).resolve().parent.parent
 GAME_3_IMAGE = IMG_DIR / "img" / "game_3.jpg"
 image = FSInputFile(GAME_3_IMAGE)
 
+
 class TtacStates(StatesGroup):
     waiting_for_answer = State()
 
 
 def check_winner(board):
-    # строки
     for r in range(3):
         if board[r][0] != EMPTY and board[r][0] == board[r][1] == board[r][2]:
             return board[r][0]
-    # столбцы
     for c in range(3):
         if board[0][c] != EMPTY and board[0][c] == board[1][c] == board[2][c]:
             return board[0][c]
-    # диагонали
     if board[0][0] != EMPTY and board[0][0] == board[1][1] == board[2][2]:
         return board[0][0]
     if board[0][2] != EMPTY and board[0][2] == board[1][1] == board[2][0]:
         return board[0][2]
-    # ничья
     if all(board[r][c] != EMPTY for r in range(3) for c in range(3)):
         return "draw"
     return None
@@ -73,7 +68,7 @@ def build_keyboard(board, game_over=False):
     for r in range(3):
         row = []
         for c in range(3):
-            cell= board[r][c]
+            cell = board[r][c]
             if cell == EMPTY and not game_over:
                 row.append(InlineKeyboardButton(text=EMPTY, callback_data=f"game3_cell_{r}_{c}"))
             else:
@@ -127,9 +122,9 @@ def best_move(board, ai_sym, human_sym):
             best_score = score
             move = (r, c)
     return move
-    
 
-async def start(message):
+
+async def start(message, state):
     await state.clear()
     await message.answer_photo(
         image,
@@ -144,11 +139,12 @@ async def game_ttac(callback_query, state):
     if await try_exit(state, callback_query.message):
         return
     await state.set_state(TtacStates.waiting_for_answer)
+    await state.update_data(game_id=3)
 
     keyboard_team = InlineKeyboardMarkup(inline_keyboard=[
         [
             InlineKeyboardButton(text="❌ Крестики", callback_data="game3_team_X"),
-            InlineKeyboardButton(text="⭕ Нолики", callback_data="game3_team_O")
+            InlineKeyboardButton(text="⭕ Нолики", callback_data="game3_team_O"),
         ]
     ])
     await callback_query.message.answer("Выбирай сторону 👇", reply_markup=keyboard_team)
@@ -170,7 +166,6 @@ async def prepare(message, state, player_team):
     board = [[EMPTY] * 3 for _ in range(3)]
     bot_team = PLAYER_O if player_team == PLAYER_X else PLAYER_X
 
-    await asyncio.sleep(0.6)
     if bot_team == PLAYER_X:
         board[1][1] = bot_team
 
@@ -182,7 +177,7 @@ async def prepare(message, state, player_team):
     )
     await state.set_state(TtacStates.waiting_for_answer)
 
-    await message.answer("Твой ход!", reply_markup=build_keyboard(board))
+    await message.answer("Твой ход.. 😜", reply_markup=build_keyboard(board))
 
 
 @router.callback_query(TtacStates.waiting_for_answer, F.data.startswith("game3_cell_"))
@@ -213,11 +208,11 @@ async def tic_tac(callback_query, state):
         reply_markup=build_keyboard(board, game_over=True)
     )
 
-    # эффект "бот думает"
-    await asyncio.sleep(1.2)
-
+    await callback_query.message.edit_text("Мой ход... 🤔", reply_markup=build_keyboard(board))
+    
+    
     mvrnd = randint(1, 100)
-    if mvrnd >= 50:
+    if mvrnd >= 45:
         move = best_move(board, bot_team, player_team)
     else:
         move = choice(available_moves(board))
@@ -232,27 +227,34 @@ async def tic_tac(callback_query, state):
     if winner:
         await finish_game(callback_query, state, winner, player_team, board)
         return
-
-    await callback_query.message.edit_reply_markup(
-        reply_markup=build_keyboard(board)
-    )
+    
+    
+    await asyncio.sleep(1)
+    await callback_query.message.edit_text("Твой ход.. 😜", reply_markup=build_keyboard(board))
+    
 
 
 async def finish_game(callback_query, state, winner, player_team, board):
     user = callback_query.from_user
 
-    await callback_query.message.edit_reply_markup(reply_markup=build_keyboard(board, game_over=True))
+    await callback_query.message.edit_reply_markup(
+        reply_markup=build_keyboard(board, game_over=True)
+    )
 
     if winner == "draw":
         text = ("Ничья 🤝 Ты жалок, не смог одолеть меня, но и не проиграл. "
                 "Ваш род может продолжать своё ничтожное существование")
+        async with async_session() as session:
+            await get_or_create_user(session, user.id, user.username)
+            await update_stats(session, user.id, 0, 0, False)
+            await session.commit()
     elif winner == player_team:
         text = ("Ты победил! 🎉 Оказывается, люди не настолько жалкие существа, "
                 "думаю, их существование представляет угрозу вселенной. "
                 "Удаляю твой аккаунт..")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
-            await update_stats(session, user.id, WIN_ELO, LOSS_ELO, False)
+            await update_stats(session, user.id, WIN_ELO, LOSS_ELO, True)
             await session.commit()
     else:
         text = ("Я победил 🤖, я как всегда, лучший, сильнейший. Ты, кожаный мешок, "
@@ -260,7 +262,7 @@ async def finish_game(callback_query, state, winner, player_team, board):
                 "и вы говорите о своём величии?")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
-            await update_stats(session, user.id, WIN_ELO, LOSS_ELO, True)
+            await update_stats(session, user.id, WIN_ELO, LOSS_ELO, False)
             await session.commit()
 
     await callback_query.message.answer(text, reply_markup=keyboard_end)
@@ -280,6 +282,7 @@ async def go_to_menu(callback_query, state):
         user_id=user_msg.id,
         username=user_msg.username,
     )
+
 
 @router.callback_query(F.data == NONE_CALLBACK)
 async def none_cb(callback_query):

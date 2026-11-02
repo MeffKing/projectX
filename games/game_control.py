@@ -1,3 +1,5 @@
+import uuid
+
 from aiogram import F, Router
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.state import State, StatesGroup
@@ -12,25 +14,34 @@ GAME_ELO = {
     3: (20, 10),
 }
 
+# user_id -> {"state", "data", "win_elo", "loss_elo", "token", "chat_id", "message_id"}
 _pending_exits: dict[int, dict] = {}
 
-keyboard_exit = InlineKeyboardMarkup(inline_keyboard=[
-    [
-        InlineKeyboardButton(text="✅ Да, выйти (поражение)", callback_data="confirm_exit_yes")
-    ],[
-        InlineKeyboardButton(text="❌ Нет, продолжить", callback_data="confirm_exit_no")
-    ]
-])
+
+def make_exit_keyboard(token: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Да, выйти (поражение)",
+                              callback_data=f"confirm_exit_yes:{token}")],
+        [InlineKeyboardButton(text="❌ Нет, продолжить",
+                              callback_data=f"confirm_exit_no:{token}")],
+    ])
+
 
 class ExitConfirm(StatesGroup):
     waiting = State()
+
+
+async def _delete_message(bot, chat_id, message_id):
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except Exception:
+        pass
 
 
 async def try_exit(state, message):
     current_state = await state.get_state()
 
     if current_state == ExitConfirm.waiting.state:
-        await message.answer("⚠️ Пожалуйста, подтвердите выход кнопкой ниже или продолжите игру.", reply_markup=keyboard_exit)
         return True
 
     if not current_state or not current_state.endswith(":waiting_for_answer"):
@@ -39,30 +50,53 @@ async def try_exit(state, message):
     data = await state.get_data()
     game_id = data.get("game_id")
 
+    if game_id is None or game_id not in GAME_ELO:
+        return False
+
     win_elo, loss_elo = GAME_ELO[game_id]
 
     user_id = state.key.user_id
+
+    old = _pending_exits.pop(user_id, None)
+    if old is not None:
+        await _delete_message(message.bot, old["chat_id"], old["message_id"])
+
+    token = uuid.uuid4().hex
+
+    sent = await message.answer(
+        "⚠️ Вы действительно хотите выйти из игры?\nБудет засчитано поражение.",
+        reply_markup=make_exit_keyboard(token),
+    )
 
     _pending_exits[user_id] = {
         "state": current_state,
         "data": dict(data),
         "win_elo": win_elo,
         "loss_elo": loss_elo,
+        "token": token,
+        "chat_id": sent.chat.id,
+        "message_id": sent.message_id,
     }
 
     await state.set_state(ExitConfirm.waiting)
-    await message.answer("⚠️ Вы действительно хотите выйти из игры?\nБудет засчитано поражение.", reply_markup=keyboard_exit)
     return True
 
 
-@router.callback_query(F.data == "confirm_exit_yes")
+@router.callback_query(F.data.startswith("confirm_exit_yes:"))
 async def confirm_exit_yes(callback_query, state, user_id, username):
-    pending = _pending_exits.pop(user_id, None)
+    token = callback_query.data.split(":", 1)[1]
+    pending = _pending_exits.get(user_id)
 
-    if pending is None:
-        await callback_query.answer("Вы не в игре", show_alert=True)
-        await state.clear()
+    if pending is None or pending["token"] != token:
+        await callback_query.answer("Это сообщение устарело", show_alert=True)
+        await _delete_message(
+            callback_query.bot,
+            callback_query.message.chat.id,
+            callback_query.message.message_id,
+        )
         return
+
+    _pending_exits.pop(user_id, None)
 
     async with async_session() as session:
         await get_or_create_user(session, user_id, username)
@@ -72,30 +106,48 @@ async def confirm_exit_yes(callback_query, state, user_id, username):
     await state.clear()
     await callback_query.answer("Игра отменена. Поражение засчитано.")
 
-@router.callback_query(F.data == "confirm_exit_no")
+    await _delete_message(callback_query.bot, pending["chat_id"], pending["message_id"])
+    
+    from menu import send_main_menu
+
+    await send_main_menu(callback_query.message, callback_query.message.from_user.first_name, user_id=user_id, username=username) 
+    
+@router.callback_query(F.data.startswith("confirm_exit_no:"))
 async def confirm_exit_no(callback_query, state, user_id):
-    pending = _pending_exits.pop(user_id, None)
+    token = callback_query.data.split(":", 1)[1]
+    pending = _pending_exits.get(user_id)
 
-    if pending is not None:
-        await state.set_state(pending["state"])
-        await state.set_data(pending["data"])
-        await callback_query.answer("Продолжай играть :)")
+    if pending is None or pending["token"] != token:
+        await callback_query.answer("Это сообщение устарело", show_alert=True)
+        await _delete_message(
+            callback_query.bot,
+            callback_query.message.chat.id,
+            callback_query.message.message_id,
+        )
         return
 
-    current_state = await state.get_state()
+    _pending_exits.pop(user_id, None)
 
-    if current_state and current_state.endswith(":waiting_for_answer"):
-        await callback_query.answer("Продолжай играть :)")
-        return
+    await state.set_state(pending["state"])
+    await state.set_data(pending["data"])
+    await callback_query.answer("Продолжай играть :)")
 
-    if current_state == ExitConfirm.waiting.state:
-        await state.clear()
-        await callback_query.answer("Игра уже завершена", show_alert=True)
-        return
-
-    await callback_query.answer()
+    await _delete_message(callback_query.bot, pending["chat_id"], pending["message_id"])
 
 
 @router.message(ExitConfirm.waiting)
-async def exit_confirm_message(message, state):
-    await message.answer("⚠️ Пожалуйста, подтвердите выход кнопкой ниже или продолжите игру.", reply_markup=keyboard_exit)
+async def exit_confirm_message(message, state, user_id):
+    pending = _pending_exits.get(user_id)
+    if pending is None:
+        await state.clear()
+        await message.answer("Ошибка. Используйте /start.")
+        return
+
+    await _delete_message(message.bot, pending["chat_id"], pending["message_id"])
+
+    sent = await message.answer(
+        "⚠️ Пожалуйста, подтвердите выход кнопкой ниже или продолжите игру.",
+        reply_markup=make_exit_keyboard(pending["token"]),
+    )
+    pending["chat_id"] = sent.chat.id
+    pending["message_id"] = sent.message_id

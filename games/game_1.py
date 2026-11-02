@@ -15,16 +15,13 @@ router = Router()
 keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
     [
         InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu"),
-        InlineKeyboardButton(text="Начать", callback_data="game1_play")
+        InlineKeyboardButton(text="Начать", callback_data="game1_play"),
     ]
 ])
 
 keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
-    [
-        InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")
-    ], [
-        InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")
-    ]
+    [InlineKeyboardButton(text="🎮 Сыграть ещё раз", callback_data="game1_play")],
+    [InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")],
 ])
 
 WIN_ELO = 15
@@ -49,7 +46,11 @@ class QuizStates(StatesGroup):
 
 
 async def start(message):
-    await message.answer_photo(image, caption="Это викторина! Я задаю вопрос, а ты на него отвечаешь.\nГотов начинать? 🙂", reply_markup=keyboard_start)
+    await message.answer_photo(
+        image,
+        caption="Это викторина! Я задаю вопрос, а ты на него отвечаешь.\nГотов начинать? 🙂",
+        reply_markup=keyboard_start,
+    )
 
 
 async def game_vict(message, state):
@@ -71,12 +72,14 @@ async def play_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
-    
     await game_vict(callback_query.message, state)
 
 
 @router.message(QuizStates.waiting_for_answer)
 async def check_answer(message, state, user_id, username: str | None):
+    if message.text and message.text.startswith("/"):
+        return
+
     data = await state.get_data()
     correct_answer = data.get("correct_answer")
 
@@ -98,11 +101,15 @@ async def check_answer(message, state, user_id, username: str | None):
 
     if is_win:
         await message.answer(
-            f"Правильно! Умничка)\n\nТы получил {WIN_ELO} очков\nВсего: {new_elo}", reply_markup=keyboard_end)
+            f"Правильно! Умничка)\n\nТы получил {WIN_ELO} очков\nВсего: {new_elo}",
+            reply_markup=keyboard_end,
+        )
     else:
         await message.answer(
             f"Неправильно!\nОтвет: {correct_answer}\n\n"
-            f"Ты потерял {LOSS_ELO} очков\nСейчас у тебя: {new_elo}", reply_markup=keyboard_end)
+            f"Ты потерял {LOSS_ELO} очков\nСейчас у тебя: {new_elo}",
+            reply_markup=keyboard_end,
+        )
 
     await state.clear()
 
@@ -115,4 +122,5 @@ async def go_to_menu(callback_query, state):
 
     await state.clear()
     user_msg = callback_query.from_user
-    await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)
+    await send_main_menu(callback_query.message, user_msg.first_name,
+                         user_id=user_msg.id, username=user_msg.username)
