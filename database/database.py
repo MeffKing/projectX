@@ -72,6 +72,10 @@ async def get_user_by_username(session, username):
         select(User).where(func.lower(User.username) == username.lower(), User.hide_username == False))
     return result.scalar_one_or_none()
 
-async def get_top_users(session, limit: int = 10):
-    result = await session.execute(select(User).order_by(User.total_elo.desc()).limit(limit))
+async def get_top_users(session, limit: int = 10, offset: int = 0):
+    result = await session.execute(select(User).order_by(User.total_elo.desc(), User.user_id.asc()).limit(limit).offset(offset))
     return list(result.scalars().all())
+
+async def get_users_count(session):
+    result = await session.execute(select(func.count(User.user_id)))
+    return result.scalar_one()
