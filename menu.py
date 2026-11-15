@@ -33,6 +33,6 @@ async def send_main_menu(message_or_callback, first_name, user_id, username=None
 '''
 
     if edit:
-        await message_or_callback.edit_media(InputMediaPhoto(FSInputFile(MENU_IMAGE_PATH), caption=caption), reply_markup=keyboard_menu)
+        await message_or_callback.edit_media(InputMediaPhoto(media=FSInputFile(MENU_IMAGE_PATH), caption=caption), reply_markup=keyboard_menu)
     else:
         await message_or_callback.answer_photo(FSInputFile(MENU_IMAGE_PATH), caption=caption, reply_markup=keyboard_menu)
