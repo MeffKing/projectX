@@ -5,6 +5,7 @@ from assistant import detect_intent
 from games.knowledge import (
     answers_match,
     entities,
+    find_entity,
     find_property,
     normalize_answer,
     normalize_text,
@@ -31,6 +32,24 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertTrue(find_property(entity, "Это самая большая планета?")["answer"])
         self.assertFalse(find_property(entity, "Есть кольца?")["answer"])
         self.assertIsNone(find_property(entity, "Как погода в Москве?"))
+
+    def test_composition_questions(self):
+        silver = find_entity("Серебро")
+        water = find_entity("Вода")
+        jupiter = find_entity("Юпитер")
+
+        self.assertFalse(find_property(silver, "В его составе есть кислород?")["answer"])
+        self.assertTrue(find_property(water, "В его составе есть кислород?")["answer"])
+        self.assertTrue(find_property(water, "В его составе есть водород?")["answer"])
+        self.assertTrue(find_property(jupiter, "В его составе есть водород?")["answer"])
+
+    def test_negation_inverts_answer(self):
+        jupiter = find_entity("Юпитер")
+        self.assertFalse(find_property(jupiter, "У него есть кольца?")["answer"])
+        self.assertTrue(find_property(jupiter, "У него нет колец?")["answer"])
+
+    def test_every_entity_has_examples(self):
+        self.assertTrue(all(e.get("examples") for e in entities))
 
 
 def quiz_are_structured():

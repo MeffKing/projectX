@@ -63,7 +63,7 @@ async def start(message):
         caption="🎯 Угадай по подсказкам!\n\n"
                 "Я задумал объект из базы знаний. Задавай вопросы, на которые я отвечаю "
                 f"«да» или «нет». У тебя {MAX_QUESTIONS} вопросов и кнопки подсказок.\n\n"
-                "Примеры: «Это планета?», «Это самая большая?», «Есть кольца?»",
+                "Примеры: «Это металл?», «В его составе есть кислород?», «Есть кольца?»",
         reply_markup=keyboard_start,
     )
 
@@ -122,8 +122,6 @@ async def play_callback(callback_query, state):
 @router.callback_query(F.data == "game4_hint")
 async def hint_callback(callback_query, state, user_id, username):
     await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
 
     data = await state.get_data()
     entity = data.get("entity")
@@ -149,8 +147,6 @@ async def hint_callback(callback_query, state, user_id, username):
 @router.callback_query(F.data == "game4_guess")
 async def guess_callback(callback_query, state):
     await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
 
     await state.update_data(awaiting_guess=True)
     await callback_query.message.answer(
@@ -209,9 +205,13 @@ async def process_answer(message, state, user_id, username):
 
     prop = find_property(entity, text)
     if prop is None:
+        examples = entity.get("examples", [])[:4]
+        sample = "\n".join(f"• {item}" for item in examples)
+        if not sample:
+            sample = "• Это планета?\n• Это самая большая?\n• Есть кольца?"
         await message.answer(
-            "Не понял признак 🤔 Переформулируй вопрос. Например: «Это планета?», "
-            "«Это самая большая?», «Есть кольца?»"
+            "Не понял признак 🤔 Спроси по-другому. Примеры вопросов про текущий объект:\n"
+            f"{sample}\n\nМожно спрашивать и про состав: «В его составе есть кислород?»"
         )
         return
 
