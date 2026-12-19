@@ -10,6 +10,7 @@ from games.guess_object import (
     find_object,
 )
 from games.knowledge import answers_match, normalize_text, quiz_questions
+from games.nlu import resolve
 from games.game_3 import EMPTY, PLAYER_O, PLAYER_X, best_move, check_winner
 from recommendations import weakest_topic
 from ui import KEYBOARD_GAMES
@@ -82,6 +83,42 @@ class IntentTests(unittest.TestCase):
 
     def test_unknown_intent(self):
         self.assertEqual(detect_intent("координаты бассейна")[0], "unknown")
+
+
+class NluTests(unittest.TestCase):
+    def test_resolve_yes_no_and_negation(self):
+        chair = find_object("Стул")
+        parsed = {
+            "intent": "ask",
+            "logic": "and",
+            "checks": [{"tag": "furniture", "negated": False}],
+        }
+        self.assertEqual(resolve(chair, parsed), "yes")
+        parsed["checks"][0]["negated"] = True
+        self.assertEqual(resolve(chair, parsed), "no")
+
+    def test_resolve_and_or(self):
+        chair = find_object("Стул")
+        both = {
+            "intent": "ask",
+            "logic": "and",
+            "checks": [
+                {"tag": "furniture", "negated": False},
+                {"tag": "kitchen", "negated": False},
+            ],
+        }
+        self.assertEqual(resolve(chair, both), "no")
+        both["logic"] = "or"
+        self.assertEqual(resolve(chair, both), "yes")
+
+    def test_resolve_ignores_unknown_tags(self):
+        chair = find_object("Стул")
+        parsed = {
+            "intent": "ask",
+            "logic": "and",
+            "checks": [{"tag": "неизвестный", "negated": False}],
+        }
+        self.assertIsNone(resolve(chair, parsed))
 
 
 class InterfaceTests(unittest.TestCase):

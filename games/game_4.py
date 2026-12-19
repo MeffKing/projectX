@@ -21,6 +21,7 @@ from games.guess_object import (
     random_object,
 )
 from games.knowledge import normalize_text
+from games.nlu import parse_question, resolve
 
 router = Router()
 
@@ -176,27 +177,39 @@ async def process_answer(message, state, user_id, username):
         return
 
     normalized = normalize_text(text)
-    guess_prefixes = ("это ", "этот ", "эта ", "я думаю ", "ответ ")
-    candidate = normalized
-    for prefix in guess_prefixes:
-        if candidate.startswith(prefix):
-            candidate = candidate[len(prefix):]
-            break
+    parsed = await parse_question(text)
+    intent = parsed.get("intent") if parsed else None
 
-    exact_guess = find_object(candidate) or find_object(normalized)
-    want_guess = bool(data.get("awaiting_guess")) or candidate != normalized or exact_guess is not None
+    if normalized in ("сдаюсь", "не знаю", "сдаю") or intent == "give_up":
+        await _finish(message, state, obj, False, user_id, username)
+        return
 
-    # Если после кнопки «я знаю ответ» игрок всё же задал вопрос - вернёмся к расспросам
-    if want_guess and data.get("awaiting_guess") and "?" in text and exact_guess is None:
-        want_guess = False
-        await state.update_data(awaiting_guess=False)
+    guess_text = None
+    if intent == "guess":
+        guess_text = parsed.get("guess") or ""
+    elif intent != "ask":
+        guess_prefixes = (
+            "это ", "этот ", "эта ", "я думаю ", "ответ ",
+            "кажется, это ", "наверное, это ", "по-моему, это ",
+        )
+        candidate = normalized
+        for prefix in guess_prefixes:
+            if candidate.startswith(prefix):
+                candidate = candidate[len(prefix):]
+                break
 
-    if want_guess:
-        if normalized in ("сдаюсь", "не знаю", "сдаю"):
-            await _finish(message, state, obj, False, user_id, username)
-            return
+        exact = find_object(candidate) or find_object(normalized)
+        want_guess = bool(data.get("awaiting_guess")) or candidate != normalized or exact is not None
 
-        guess = exact_guess
+        # Если после кнопки «я знаю ответ» игрок всё же задал вопрос - это вопрос
+        if want_guess and "?" in text and exact is None:
+            want_guess = False
+            await state.update_data(awaiting_guess=False)
+        if want_guess:
+            guess_text = candidate
+
+    if guess_text:
+        guess = find_object(guess_text)
         if guess is not None and guess.get("name") == obj.get("name"):
             await _finish(message, state, obj, True, user_id, username)
             return
@@ -212,8 +225,16 @@ async def process_answer(message, state, user_id, username):
         )
         return
 
-    answer = answer_question(obj, text)
-    if answer is None:
+    if data.get("awaiting_guess"):
+        await state.update_data(awaiting_guess=False)
+
+    verdict = resolve(obj, parsed) if parsed else None
+    if verdict is None:
+        fallback = answer_question(obj, text)
+        if fallback is not None:
+            verdict = "yes" if fallback["answer"] else "no"
+
+    if verdict is None:
         sample = "\n".join(f"• {item}" for item in GENERIC_EXAMPLES)
         await message.answer(
             "Не понял признак 🤔 Спроси по-другому. Вот общие примеры:\n"
@@ -227,7 +248,7 @@ async def process_answer(message, state, user_id, username):
         return
 
     await state.update_data(left=left)
-    yes = "Да ✅" if answer["answer"] else "Нет ❌"
+    yes = "Да ✅" if verdict == "yes" else "Нет ❌"
     await message.answer(f"{yes}\n\n{_status(left, data.get('revealed', []))}")
 
 
