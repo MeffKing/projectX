@@ -1,14 +1,14 @@
-import json
 from pathlib import Path
-from random import choice
+from typing import Optional
 
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
 
 from menu import send_main_menu
-from database import async_session, get_or_create_user, update_stats
-from games.game_control import try_exit
+from database import async_session, get_or_create_user, update_stats, update_topic_stat
+from games.game_control import try_exit, GAME_ELO
+from games.knowledge import random_question, answers_match
 
 router = Router()
 
@@ -24,21 +24,11 @@ keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
     [InlineKeyboardButton(text="◀️ В меню", callback_data="game1_menu")],
 ])
 
-WIN_ELO = 15
-LOSS_ELO = 2
-
-BASE_DIR = Path(__file__).resolve().parent
-VOPROSI_PATH = BASE_DIR / "voprosi_viktorina.json"
+WIN_ELO, LOSS_ELO = GAME_ELO[1]
 
 IMG_DIR = Path(__file__).resolve().parent.parent
 GAME_1_IMAGE = IMG_DIR / "img" / "game_1.jpg"
 image = FSInputFile(GAME_1_IMAGE)
-
-try:
-    with open(VOPROSI_PATH, "r", encoding="utf-8") as f:
-        voprosi_otveti = json.load(f)
-except FileNotFoundError:
-    voprosi_otveti = {}
 
 
 class QuizStates(StatesGroup):
@@ -53,18 +43,27 @@ async def start(message):
     )
 
 
-async def game_vict(message, state):
-    if not voprosi_otveti:
+async def ask_question(message, state, question: Optional[dict] = None):
+    """Задаёт вопрос и переводит пользователя в состояние ответа."""
+    if question is None:
+        question = random_question()
+    if question is None:
         await message.answer("Вопросы не найдены :(")
         return
 
-    vopros = choice(list(voprosi_otveti.keys()))
-    otvet = voprosi_otveti[vopros]
-
-    await state.update_data(correct_answer=otvet, game_id=1)
+    await state.update_data(
+        correct_answer=question.get("answer", ""),
+        aliases=question.get("aliases", []),
+        topic=question.get("topic", "Разное"),
+        explanation=question.get("explanation", ""),
+        game_id=1,
+    )
     await state.set_state(QuizStates.waiting_for_answer)
+    await message.answer(f"{question['question']}\n\nВаш ответ:")
 
-    await message.answer(f"{vopros}\n\nВаш ответ:")
+
+async def game_vict(message, state):
+    await ask_question(message, state)
 
 
 @router.callback_query(F.data == "game1_play")
@@ -72,7 +71,7 @@ async def play_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
-    await game_vict(callback_query.message, state)
+    await ask_question(callback_query.message, state)
 
 
 @router.message(QuizStates.waiting_for_answer)
@@ -80,14 +79,17 @@ async def check_answer(message, state, user_id, username: str | None):
     if message.text and message.text.startswith("/"):
         return
 
-    data = await state.get_data()
-    correct_answer = data.get("correct_answer")
-
     if message.text is None:
         await message.answer("Пока я умею понимать только текст. Напиши ещё раз :)")
         return
 
-    is_win = message.text.strip().lower() == correct_answer.lower()
+    data = await state.get_data()
+    question = {
+        "answer": data.get("correct_answer", ""),
+        "aliases": data.get("aliases", []),
+    }
+    correct_answer = question["answer"]
+    is_win = answers_match(message.text, question)
 
     async with async_session() as session:
         await get_or_create_user(session, user_id, username)
@@ -96,21 +98,24 @@ async def check_answer(message, state, user_id, username: str | None):
             await message.answer("Что-то пошло не так, мы не смогли найти ваш профиль :(")
             await state.clear()
             return
+        await update_topic_stat(
+            session, user_id, data.get("topic", "Разное"), is_win
+        )
         new_elo = user.total_elo
         await session.commit()
 
+    explanation = data.get("explanation") or ""
     if is_win:
-        await message.answer(
-            f"Правильно! Умничка)\n\nТы получил {WIN_ELO} очков\nВсего: {new_elo}",
-            reply_markup=keyboard_end,
-        )
+        text = f"Правильно! Умничка)\n\nТы получил {WIN_ELO} очков\nВсего: {new_elo}"
     else:
-        await message.answer(
+        text = (
             f"Неправильно!\nОтвет: {correct_answer}\n\n"
-            f"Ты потерял {LOSS_ELO} очков\nСейчас у тебя: {new_elo}",
-            reply_markup=keyboard_end,
+            f"Ты потерял {LOSS_ELO} очков\nСейчас у тебя: {new_elo}"
         )
+    if explanation:
+        text += f"\n\nℹ️ {explanation}"
 
+    await message.answer(text, reply_markup=keyboard_end)
     await state.clear()
 
 

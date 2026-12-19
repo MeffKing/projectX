@@ -147,6 +147,10 @@ activemq-data/
 # SageMath parsed files
 *.sage.py
 
+# Локальная база с данными пользователей — не committing
+database/bot.db
+*.db
+
 # Environments
 games/a.py.bak
 .env

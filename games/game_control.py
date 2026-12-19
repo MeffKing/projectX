@@ -12,6 +12,7 @@ GAME_ELO = {
     1: (15, 2),
     2: (10, 5),
     3: (20, 10),
+    4: (12, 6),
 }
 
 # user_id -> {"state", "data", "win_elo", "loss_elo", "token", "chat_id", "message_id"}

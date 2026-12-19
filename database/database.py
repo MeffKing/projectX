@@ -24,7 +24,18 @@ class User(Base):
     total_elo: Mapped[int] = mapped_column(Integer, default=800, index=True)
     total_wins: Mapped[int] = mapped_column(Integer, default=0)
     total_games: Mapped[int] = mapped_column(Integer, default=0)
-    hide_username: Mapped[bool] = mapped_column(Boolean, default=False) 
+    hide_username: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class UserTopicStat(Base):
+    """Статистика по темам — основа для рекомендаций."""
+
+    __tablename__ = "user_topic_stats"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    topic: Mapped[str] = mapped_column(String(64), primary_key=True)
+    correct: Mapped[int] = mapped_column(Integer, default=0)
+    total: Mapped[int] = mapped_column(Integer, default=0)
 
 
 async def init_db():
@@ -79,3 +90,23 @@ async def get_top_users(session, limit: int = 10, offset: int = 0):
 async def get_users_count(session):
     result = await session.execute(select(func.count(User.user_id)))
     return result.scalar_one()
+
+
+async def update_topic_stat(session, user_id: int, topic: str, correct: bool):
+    """Учитывает ответ викторины в статистике по теме."""
+    stat = await session.get(UserTopicStat, (user_id, topic))
+    if stat is None:
+        stat = UserTopicStat(user_id=user_id, topic=topic)
+        session.add(stat)
+    stat.total += 1
+    if correct:
+        stat.correct += 1
+    await session.flush()
+    return stat
+
+
+async def get_topic_stats(session, user_id: int):
+    result = await session.execute(
+        select(UserTopicStat).where(UserTopicStat.user_id == user_id)
+    )
+    return list(result.scalars().all())

@@ -10,7 +10,7 @@ from aiogram.enums import ChatAction
 
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
-from games.game_control import try_exit
+from games.game_control import try_exit, GAME_ELO
 
 router = Router()
 
@@ -26,8 +26,7 @@ keyboard_end = InlineKeyboardMarkup(inline_keyboard=[
     [InlineKeyboardButton(text="◀️ В меню", callback_data="game3_menu")],
 ])
 
-WIN_ELO = 20
-LOSS_ELO = 10
+WIN_ELO, LOSS_ELO = GAME_ELO[3]
 
 PLAYER_X = "❌"
 PLAYER_O = "⭕"
@@ -128,7 +127,7 @@ async def start(message, state):
     await state.clear()
     await message.answer_photo(
         image,
-        caption="Это крестики-нолики! Выбираешь сторону и играешь!.\nГотов начинать?",
+        caption="Это крестики-нолики! Выбирай сторону и играй против бота.\nГотов начинать?",
         reply_markup=keyboard_start,
     )
 
@@ -177,7 +176,7 @@ async def prepare(message, state, player_team):
     )
     await state.set_state(TtacStates.waiting_for_answer)
 
-    await message.answer("Твой ход.. 😜", reply_markup=build_keyboard(board))
+    await message.answer("Твой ход 👇", reply_markup=build_keyboard(board))
 
 
 @router.callback_query(TtacStates.waiting_for_answer, F.data.startswith("game3_cell_"))
@@ -230,7 +229,7 @@ async def tic_tac(callback_query, state):
     
     
     await asyncio.sleep(1)
-    await callback_query.message.edit_text("Твой ход.. 😜", reply_markup=build_keyboard(board))
+    await callback_query.message.edit_text("Твой ход 👇", reply_markup=build_keyboard(board))
     
 
 
@@ -242,24 +241,21 @@ async def finish_game(callback_query, state, winner, player_team, board):
     )
 
     if winner == "draw":
-        text = ("Ничья 🤝 Ты жалок, не смог одолеть меня, но и не проиграл. "
-                "Ваш род может продолжать своё ничтожное существование")
+        text = "Ничья 🤝 Ни один из нас не победил. Давай сыграем ещё раз!"
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
             await update_stats(session, user.id, 0, 0, False)
             await session.commit()
     elif winner == player_team:
-        text = ("Ты победил! 🎉 Оказывается, люди не настолько жалкие существа, "
-                "думаю, их существование представляет угрозу вселенной. "
-                "Удаляю твой аккаунт..")
+        text = ("Ты победил! 🎉 Неплохо — даже алгоритм minimax иногда проигрывает. "
+                "Сыграем ещё один раунд!")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
             await update_stats(session, user.id, WIN_ELO, LOSS_ELO, True)
             await session.commit()
     else:
-        text = ("Я победил 🤖, я как всегда, лучший, сильнейший. Ты, кожаный мешок, "
-                "не смог одолеть бота, у которого шанс промаха 50%, "
-                "и вы говорите о своём величии?")
+        text = ("Я победил 🤖. В этот раз алгоритм minimax оказался быстрее. "
+                "Хочешь реванш? У тебя всё получится!")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
             await update_stats(session, user.id, WIN_ELO, LOSS_ELO, False)

@@ -1,6 +1,7 @@
 from .database import (
     Base,
     User,
+    UserTopicStat,
     engine,
     async_session,
     init_db,
@@ -9,13 +10,16 @@ from .database import (
     get_top_users,
     get_user_by_username,
     update_stats,
+    update_topic_stat,
+    get_topic_stats,
     hide_username,
-    get_users_count
+    get_users_count,
 )
 
 __all__ = [
     "Base",
     "User",
+    "UserTopicStat",
     "engine",
     "async_session",
     "init_db",
@@ -24,6 +28,8 @@ __all__ = [
     "get_top_users",
     "get_user_by_username",
     "update_stats",
+    "update_topic_stat",
+    "get_topic_stats",
     "hide_username",
-    "get_users_count"
+    "get_users_count",
 ]
