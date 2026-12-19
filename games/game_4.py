@@ -28,7 +28,7 @@ MAX_QUESTIONS = 12
 WIN_ELO, LOSS_ELO = GAME_ELO[4]
 
 IMG_DIR = Path(__file__).resolve().parent.parent
-GAME_4_IMAGE = IMG_DIR / "img" / "placeholder.png"
+GAME_4_IMAGE = IMG_DIR / "img" / "game_4.jpg"
 image = FSInputFile(GAME_4_IMAGE)
 
 keyboard_start = InlineKeyboardMarkup(inline_keyboard=[
@@ -59,7 +59,7 @@ class Game4States(StatesGroup):
 
 
 def _status(left: int, revealed: list) -> str:
-    shown = "\n".join(f"• {hint}" for hint in revealed) if revealed else "—"
+    shown = "\n".join(f"• {hint}" for hint in revealed) if revealed else "-"
     return f"Осталось вопросов: {left}/{MAX_QUESTIONS}\nОткрытые подсказки:\n{shown}"
 
 
@@ -109,10 +109,10 @@ async def _finish(message, state, obj, won, user_id, username):
     name = obj.get("name", "неизвестный предмет")
     description = obj.get("description", "обычный предмет")
     if won:
-        text = f"🎉 Верно! Это **{name}** — {description}.\n\nТы получил +{WIN_ELO} очков"
+        text = f"🎉 Верно! Это **{name}** - {description}.\n\nТы получил +{WIN_ELO} очков"
     else:
-        text = (f"🏁 Раунд окончен. Я загадал **{name}** — {description}.\n\n"
-                f"Начислено −{LOSS_ELO} очков. Попробуй ещё раз!")
+        text = (f"🏁 Раунд окончен. Я загадал **{name}** - {description}.\n\n"
+                f"Начислено -{LOSS_ELO} очков. Попробуй ещё раз!")
     await message.answer(text, reply_markup=keyboard_end, parse_mode="Markdown")
     await state.clear()
 
@@ -186,7 +186,7 @@ async def process_answer(message, state, user_id, username):
     exact_guess = find_object(candidate) or find_object(normalized)
     want_guess = bool(data.get("awaiting_guess")) or candidate != normalized or exact_guess is not None
 
-    # Если после кнопки «я знаю ответ» игрок всё же задал вопрос — вернёмся к расспросам
+    # Если после кнопки «я знаю ответ» игрок всё же задал вопрос - вернёмся к расспросам
     if want_guess and data.get("awaiting_guess") and "?" in text and exact_guess is None:
         want_guess = False
         await state.update_data(awaiting_guess=False)

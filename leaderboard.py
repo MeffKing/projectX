@@ -31,7 +31,7 @@ async def build_leaderboard(page: int = 0):
         lines = []
         for i, user in enumerate(top, start=page * PAGE_SIZE + 1):
             name = f"id{user.user_id}" if (user.hide_username or not user.username) else f"@{user.username}"
-            lines.append(f"{i}. {name} — {user.total_elo} очков")
+            lines.append(f"{i}. {name} - {user.total_elo} очков")
         text = f"🏆 Таблица лидеров (стр. {page + 1}/{last_page + 1}):\n\n" + "\n".join(lines)
 
     return text, KEYBOARD_LEADERBOARD(page)

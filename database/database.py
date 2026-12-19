@@ -28,7 +28,7 @@ class User(Base):
 
 
 class UserTopicStat(Base):
-    """Статистика по темам — основа для рекомендаций."""
+    """Статистика по темам - основа для рекомендаций."""
 
     __tablename__ = "user_topic_stats"
 

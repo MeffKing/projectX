@@ -51,16 +51,16 @@ async def recommend_for_user(user_id: int) -> dict:
 def format_recommendation(recommendation: dict) -> str:
     question = recommendation.get("question")
     if question is None:
-        return "💡 Пока не могу ничего посоветовать — база знаний пуста."
+        return "💡 Пока не могу ничего посоветовать - база знаний пуста."
 
     topic = recommendation.get("topic") or "Разное"
     accuracy = recommendation.get("accuracy")
 
     if accuracy is None:
-        head = f"💡 Начнём с темы «{topic}» — вы ещё её не пробовали."
+        head = f"💡 Начнём с темы «{topic}» - вы ещё её не пробовали."
     else:
         head = (
-            f"💡 Ваша точность в теме «{topic}» — {accuracy * 100:.0f}%. "
+            f"💡 Ваша точность в теме «{topic}» - {accuracy * 100:.0f}%. "
             "Стоит потренироваться именно здесь."
         )
 

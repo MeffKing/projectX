@@ -102,7 +102,7 @@ async def _lose(message, state, word, user_id, username):
     await _record_loss(message, user_id, username)
     await message.answer(
         f"💀 Ты исчерпал все {MAX_WRONG} ошибок. Я загадывал слово: **{word.capitalize()}**\n\n"
-        f"Начислено −{LOSS_ELO} очков",
+        f"Начислено -{LOSS_ELO} очков",
         reply_markup=keyboard_menu,
         parse_mode="Markdown",
     )

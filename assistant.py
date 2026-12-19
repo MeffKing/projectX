@@ -1,7 +1,7 @@
 """Слой распознавания намерений.
 
 Позволяет общаться с ботом свободным текстом («сыграй в виселицу», «покажи топ»),
-а не только кнопками и командами. Алгоритм — взвешенный поиск ключевых слов
+а не только кнопками и командами. Алгоритм - взвешенный поиск ключевых слов
 с нечётким сравнением через difflib (без внешних ML-зависимостей).
 """
 
@@ -19,7 +19,7 @@ from profiles import format_profile, KEYBOARD_PROFILE
 from recommendations import recommend_for_user, format_recommendation
 from states import FindStates
 from texts import HELP_TEXT
-from ui import send_placeholder
+from ui import send_image
 
 router = Router()
 
@@ -101,18 +101,19 @@ async def handle_text(message, state, user_id, username):
         await game_4.start_round(message, state)
     elif intent == "leaderboard":
         text, keyboard = await build_leaderboard(page=0)
-        await send_placeholder(message, text, keyboard)
+        await send_image(message, text, "leaderboard", reply_markup=keyboard)
     elif intent == "profile":
         async with async_session() as session:
             user = await get_or_create_user(session, user_id, username)
-        await send_placeholder(message, format_profile(user), KEYBOARD_PROFILE(user))
+        await send_image(message, format_profile(user), "profile", reply_markup=KEYBOARD_PROFILE(user))
     elif intent == "recommend":
         recommendation = await recommend_for_user(user_id)
-        await send_placeholder(
-            message, format_recommendation(recommendation), KEYBOARD_RECOMMEND
+        await send_image(
+            message, format_recommendation(recommendation), "recommend",
+            reply_markup=KEYBOARD_RECOMMEND,
         )
     elif intent == "help":
-        await send_placeholder(message, HELP_TEXT, KEYBOARD_HELP)
+        await send_image(message, HELP_TEXT, "help", reply_markup=KEYBOARD_HELP)
     elif intent == "greeting":
         await message.answer(
             "Привет! 👋 Я GameBot. Могу запустить игру по фразе, показать рейтинг "
@@ -147,7 +148,7 @@ async def try_recommendation(callback_query, state, user_id, username):
 async def handle_voice(message):
     await message.answer(
         "🎙 Голосовой запрос получен, но пока распознавание не подключено. "
-        "Напиши ту же просьбу текстом — я пойму её через слой намерений."
+        "Напиши ту же просьбу текстом - я пойму её через слой намерений."
     )
 
 

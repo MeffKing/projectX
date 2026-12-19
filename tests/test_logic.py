@@ -12,6 +12,7 @@ from games.guess_object import (
 from games.knowledge import answers_match, normalize_text, quiz_questions
 from games.game_3 import EMPTY, PLAYER_O, PLAYER_X, best_move, check_winner
 from recommendations import weakest_topic
+from ui import KEYBOARD_GAMES
 
 
 class KnowledgeBaseTests(unittest.TestCase):
@@ -81,6 +82,12 @@ class IntentTests(unittest.TestCase):
 
     def test_unknown_intent(self):
         self.assertEqual(detect_intent("координаты бассейна")[0], "unknown")
+
+
+class InterfaceTests(unittest.TestCase):
+    def test_recommend_button_in_games_menu(self):
+        buttons = [btn for row in KEYBOARD_GAMES.inline_keyboard for btn in row]
+        self.assertTrue(any(btn.callback_data == "recommend" for btn in buttons))
 
 
 class RecommendationTests(unittest.TestCase):

@@ -83,7 +83,7 @@ def answers_match(user_answer: str, question: dict) -> bool:
 
 
 def random_question(topic: Optional[str] = None) -> Optional[dict]:
-    """Возвращает случайный вопрос, при необходимости — из заданной темы."""
+    """Возвращает случайный вопрос, при необходимости - из заданной темы."""
     pool = [q for q in quiz_questions if q.get("topic") == topic] if topic else quiz_questions
     return choice(pool) if pool else None
 

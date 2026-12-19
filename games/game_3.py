@@ -247,7 +247,7 @@ async def finish_game(callback_query, state, winner, player_team, board):
             await update_stats(session, user.id, 0, 0, False)
             await session.commit()
     elif winner == player_team:
-        text = ("Ты победил! 🎉 Неплохо — даже алгоритм minimax иногда проигрывает. "
+        text = ("Ты победил! 🎉 Неплохо - даже алгоритм minimax иногда проигрывает. "
                 "Сыграем ещё один раунд!")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
