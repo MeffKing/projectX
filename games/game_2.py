@@ -142,7 +142,7 @@ async def process_letter(message, state):
         if us_in == word:
             await _record_win(message, user_id, username, WORD_BONUS)
             await message.answer(
-                f"🎉 Ты угадал всё слово! Я загадывал: **{word.capitalize()}**\n\n"
+                f"🎉 Ты угадал всё слово! Я загадал слово: **{word.capitalize()}**\n\n"
                 f"Тебе начислено +{WORD_BONUS} очков (1.5x за целое слово)",
                 reply_markup=keyboard_menu,
                 parse_mode="Markdown",
