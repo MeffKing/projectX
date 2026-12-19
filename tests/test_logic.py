@@ -65,11 +65,31 @@ class GuessObjectTests(unittest.TestCase):
         self.assertTrue(all(obj.get("name") and obj.get("tags") and obj.get("description")
                             for obj in OBJECTS))
 
+    def test_shoes_are_not_clothing(self):
+        shoes = find_object("Кроссовки")
+        self.assertIn("shoes", shoes["tags"])
+        self.assertNotIn("clothing", shoes["tags"])
+        self.assertEqual(shoes["description"], "спортивная обувь")
+        self.assertTrue(answer_question(shoes, "Это обувь?")["answer"])
+        self.assertFalse(answer_question(shoes, "Это одежда?")["answer"])
+
+    def test_cutlery_is_not_food(self):
+        spoon = find_object("Ложка")
+        self.assertTrue(answer_question(spoon, "Это посуда?")["answer"])
+        self.assertFalse(answer_question(spoon, "Это съедобное?")["answer"])
+
+    def test_ceramic_dishes_are_not_glass(self):
+        cup = find_object("Чашка")
+        self.assertTrue(answer_question(cup, "Оно керамическое?")["answer"])
+        self.assertFalse(answer_question(cup, "Оно стеклянное?")["answer"])
+
 
 class IntentTests(unittest.TestCase):
     def test_game_intents(self):
         cases = {
             "сыграй в виселицу": "play_hangman",
+            "висилица": "play_hangman",
+            "кажется, это висилица": "play_hangman",
             "давай квиз": "play_quiz",
             "покажи топ": "leaderboard",
             "посоветуй вопрос": "recommend",

@@ -110,11 +110,11 @@ async def _finish(message, state, obj, won, user_id, username):
     name = obj.get("name", "неизвестный предмет")
     description = obj.get("description", "обычный предмет")
     if won:
-        text = f"🎉 Верно! Это **{name}** - {description}.\n\nТы получил +{WIN_ELO} очков"
+        text = f"🎉 Верно! Это {name.lower()} - {description}.\n\nТы получил +{WIN_ELO} очков"
     else:
-        text = (f"🏁 Раунд окончен. Я загадал **{name}** - {description}.\n\n"
+        text = (f"🏁 Раунд окончен. Я загадал: {name.lower()} - {description}.\n\n"
                 f"Начислено -{LOSS_ELO} очков. Попробуй ещё раз!")
-    await message.answer(text, reply_markup=keyboard_end, parse_mode="Markdown")
+    await message.answer(text, reply_markup=keyboard_end)
     await state.clear()
 
 

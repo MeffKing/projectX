@@ -5,6 +5,7 @@
 с нечётким сравнением через difflib (без внешних ML-зависимостей).
 """
 
+import re
 from difflib import SequenceMatcher
 
 from aiogram import F, Router
@@ -51,6 +52,22 @@ CANONICAL = {
 }
 
 
+def _keyword_score(normalized: str, keyword: str) -> float:
+    """Учитывает точное вхождение и опечатки вроде «висилица» -> «виселица»."""
+    if not keyword:
+        return 0.0
+    if contains_keyword(normalized, keyword):
+        return float(len(keyword))
+
+    best = SequenceMatcher(None, normalized, keyword).ratio()
+    for word in re.findall(r"[а-яa-z0-9]+", normalized):
+        if len(word) >= 3:
+            best = max(best, SequenceMatcher(None, word, keyword).ratio())
+    if best >= 0.78:
+        return len(keyword) * best
+    return 0.0
+
+
 def detect_intent(text: str) -> tuple[str, float]:
     """Возвращает (намерение, оценка уверенности)."""
     normalized = normalize_text(text)
@@ -63,9 +80,7 @@ def detect_intent(text: str) -> tuple[str, float]:
     for intent, keywords in KEYWORDS.items():
         score = 0.0
         for keyword in keywords:
-            keyword = normalize_text(keyword)
-            if keyword and contains_keyword(normalized, keyword):
-                score += len(keyword)
+            score += _keyword_score(normalized, normalize_text(keyword))
         for phrase in CANONICAL.get(intent, ()):
             ratio = SequenceMatcher(None, normalized, normalize_text(phrase)).ratio()
             if ratio >= 0.62:
