@@ -23,7 +23,7 @@ KEYBOARD_GAMES = InlineKeyboardMarkup(inline_keyboard=[
     ],
     [
         InlineKeyboardButton(text="Крестики-Нолики", callback_data="game_3"),
-        InlineKeyboardButton(text="Угадай по подсказкам", callback_data="game_4"),
+        InlineKeyboardButton(text="Угадай предмет", callback_data="game_4"),
     ],
     [
         InlineKeyboardButton(text="◀️ В меню", callback_data="back_to_menu")

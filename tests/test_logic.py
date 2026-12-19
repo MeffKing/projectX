@@ -2,14 +2,14 @@ import unittest
 from types import SimpleNamespace
 
 from assistant import detect_intent
-from games.knowledge import (
-    answers_match,
-    entities,
-    find_entity,
-    find_property,
-    normalize_answer,
-    normalize_text,
+from games.guess_object import (
+    GENERIC_EXAMPLES,
+    OBJECTS,
+    answer_question,
+    detect_tag,
+    find_object,
 )
+from games.knowledge import answers_match, normalize_text, quiz_questions
 from games.game_3 import EMPTY, PLAYER_O, PLAYER_X, best_move, check_winner
 from recommendations import weakest_topic
 
@@ -24,40 +24,44 @@ class KnowledgeBaseTests(unittest.TestCase):
         self.assertTrue(answers_match("н2о", question))
         self.assertFalse(answers_match("CO2", question))
 
-    def test_topic_and_explanation_present(self):
-        self.assertTrue(quiz_are_structured())
+    def test_quiz_is_structured(self):
+        self.assertTrue(all(
+            {"question", "answer", "aliases", "topic", "difficulty"} <= set(q)
+            for q in quiz_questions
+        ))
 
-    def test_find_property_longest_keyword_wins(self):
-        entity = next(e for e in entities if e["name"] == "Юпитер")
-        self.assertTrue(find_property(entity, "Это самая большая планета?")["answer"])
-        self.assertFalse(find_property(entity, "Есть кольца?")["answer"])
-        self.assertIsNone(find_property(entity, "Как погода в Москве?"))
 
-    def test_composition_questions(self):
-        silver = find_entity("Серебро")
-        water = find_entity("Вода")
-        jupiter = find_entity("Юпитер")
+class GuessObjectTests(unittest.TestCase):
+    def test_find_object(self):
+        self.assertEqual(find_object("Стул")["name"], "Стул")
+        self.assertEqual(find_object("карандаш")["name"], "Карандаш")
+        self.assertIsNone(find_object("квантовый телепорт"))
 
-        self.assertFalse(find_property(silver, "В его составе есть кислород?")["answer"])
-        self.assertTrue(find_property(water, "В его составе есть кислород?")["answer"])
-        self.assertTrue(find_property(water, "В его составе есть водород?")["answer"])
-        self.assertTrue(find_property(jupiter, "В его составе есть водород?")["answer"])
+    def test_detect_tag(self):
+        self.assertEqual(detect_tag("Это мебель?"), "furniture")
+        self.assertEqual(detect_tag("Им можно писать?"), "write")
+        self.assertEqual(detect_tag("Оно на кухне?"), "kitchen")
+        self.assertIsNone(detect_tag("Как погода в Москве?"))
+
+    def test_answer_about_object(self):
+        chair = find_object("Стул")
+        self.assertTrue(answer_question(chair, "Это мебель?")["answer"])
+        self.assertTrue(answer_question(chair, "Оно деревянное?")["answer"])
+        self.assertFalse(answer_question(chair, "Оно на кухне?")["answer"])
 
     def test_negation_inverts_answer(self):
-        jupiter = find_entity("Юпитер")
-        self.assertFalse(find_property(jupiter, "У него есть кольца?")["answer"])
-        self.assertTrue(find_property(jupiter, "У него нет колец?")["answer"])
+        chair = find_object("Стул")
+        self.assertFalse(answer_question(chair, "Это не мебель?")["answer"])
+        self.assertTrue(answer_question(chair, "Оно не на кухне?")["answer"])
 
-    def test_every_entity_has_examples(self):
-        self.assertTrue(all(e.get("examples") for e in entities))
+    def test_examples_do_not_reveal_objects(self):
+        names = {obj["name"].lower() for obj in OBJECTS}
+        for example in GENERIC_EXAMPLES:
+            self.assertFalse(any(name in example.lower() for name in names))
 
-
-def quiz_are_structured():
-    from games.knowledge import quiz_questions
-    return all(
-        {"question", "answer", "aliases", "topic", "difficulty"} <= set(q)
-        for q in quiz_questions
-    )
+    def test_every_object_is_structured(self):
+        self.assertTrue(all(obj.get("name") and obj.get("tags") and obj.get("description")
+                            for obj in OBJECTS))
 
 
 class IntentTests(unittest.TestCase):
@@ -67,7 +71,7 @@ class IntentTests(unittest.TestCase):
             "давай квиз": "play_quiz",
             "покажи топ": "leaderboard",
             "посоветуй вопрос": "recommend",
-            "игра 4": "play_game4",
+            "угадай предмет": "play_game4",
             "как играть": "help",
             "привет": "greeting",
         }

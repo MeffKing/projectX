@@ -1,10 +1,9 @@
-"""Игра «Угадай по подсказкам» — простой вывод по базе знаний.
+"""Игра «Угадай предмет».
 
-Бот задумывает объект из games/knowledge_base.json. Игрок задаёт вопросы,
-на которые бот отвечает «да/нет», иногда берёт подсказку и в итоге называет объект.
+Бот загадывает бытовой предмет из games/predmeti.json. Игрок задаёт вопросы,
+на которые бот отвечает «да/нет», берёт общие подсказки и называет предмет.
+Подсказки формулируются через общие признаки и не выдают название.
 """
-
-from random import choice
 
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram import F, Router
@@ -14,7 +13,14 @@ from pathlib import Path
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
 from games.game_control import try_exit, GAME_ELO
-from games.knowledge import entities, find_property, find_entity, normalize_text
+from games.guess_object import (
+    GENERIC_EXAMPLES,
+    TAG_LABELS,
+    answer_question,
+    find_object,
+    random_object,
+)
+from games.knowledge import normalize_text
 
 router = Router()
 
@@ -60,23 +66,23 @@ def _status(left: int, revealed: list) -> str:
 async def start(message):
     await message.answer_photo(
         image,
-        caption="🎯 Угадай по подсказкам!\n\n"
-                "Я задумал объект из базы знаний. Задавай вопросы, на которые я отвечаю "
+        caption="🎯 Угадай предмет!\n\n"
+                "Я загадал обычный предмет. Задавай вопросы, на которые я отвечаю "
                 f"«да» или «нет». У тебя {MAX_QUESTIONS} вопросов и кнопки подсказок.\n\n"
-                "Примеры: «Это металл?», «В его составе есть кислород?», «Есть кольца?»",
+                "Примеры: «Это мебель?», «Оно на кухне?», «Оно круглое?»",
         reply_markup=keyboard_start,
     )
 
 
 async def start_round(message, state):
     """Начинает раунд; вызывается и кнопкой, и распознавателем намерений."""
-    if not entities:
-        await message.answer("База знаний пуста :(")
+    obj = random_object()
+    if obj is None:
+        await message.answer("База предметов пуста :(")
         return
 
-    entity = choice(entities)
     await state.update_data(
-        entity=entity,
+        object=obj,
         left=MAX_QUESTIONS,
         revealed=[],
         awaiting_guess=False,
@@ -84,8 +90,9 @@ async def start_round(message, state):
     )
     await state.set_state(Game4States.waiting_for_answer)
     await message.answer(
-        f"Я задумал объект из темы «{entity.get('topic', 'Разное')}». "
-        f"Начинай расспрашивать! 👇\n\n{_status(MAX_QUESTIONS, [])}",
+        "Я загадал предмет 👇\n\n"
+        f"{_status(MAX_QUESTIONS, [])}\n\n"
+        f"Примеры вопросов:\n" + "\n".join(f"• {item}" for item in GENERIC_EXAMPLES[:3]),
         reply_markup=keyboard_question,
     )
 
@@ -97,15 +104,14 @@ async def _record(user_id, username, won):
         await session.commit()
 
 
-async def _finish(message, state, entity, won, user_id, username):
+async def _finish(message, state, obj, won, user_id, username):
     await _record(user_id, username, won)
-    name = entity.get("name", "неизвестный объект")
+    name = obj.get("name", "неизвестный предмет")
+    description = obj.get("description", "обычный предмет")
     if won:
-        text = (f"🎉 Верно! Это **{name}** — {entity.get('description', 'объект из базы знаний')}.\n\n"
-                f"Ты получил +{WIN_ELO} очков")
+        text = f"🎉 Верно! Это **{name}** — {description}.\n\nТы получил +{WIN_ELO} очков"
     else:
-        text = (f"🏁 Раунд окончен. Я задумал **{name}** — "
-                f"{entity.get('description', 'объект из базы знаний')}.\n\n"
+        text = (f"🏁 Раунд окончен. Я загадал **{name}** — {description}.\n\n"
                 f"Начислено −{LOSS_ELO} очков. Попробуй ещё раз!")
     await message.answer(text, reply_markup=keyboard_end, parse_mode="Markdown")
     await state.clear()
@@ -124,22 +130,25 @@ async def hint_callback(callback_query, state, user_id, username):
     await callback_query.answer()
 
     data = await state.get_data()
-    entity = data.get("entity")
-    if entity is None:
+    obj = data.get("object")
+    if obj is None:
         return
 
     left = data.get("left", MAX_QUESTIONS) - 1
     revealed = list(data.get("revealed", []))
-    unseen = [p for p in entity.get("properties", []) if p.get("hint") not in revealed]
+    unseen = [
+        TAG_LABELS[tag] for tag in obj.get("tags", [])
+        if tag in TAG_LABELS and TAG_LABELS[tag] not in revealed
+    ]
 
     if not unseen or left < 0:
-        await _finish(callback_query.message, state, entity, False, user_id, username)
+        await _finish(callback_query.message, state, obj, False, user_id, username)
         return
 
-    revealed.append(unseen[0]["hint"])
+    revealed.append(unseen[0])
     await state.update_data(left=left, revealed=revealed)
     await callback_query.message.answer(
-        f"💡 Подсказка: {unseen[0]['hint']}\n\n{_status(left, revealed)}",
+        f"💡 Подсказка: {unseen[0]}.\n\n{_status(left, revealed)}",
         reply_markup=keyboard_question,
     )
 
@@ -150,8 +159,8 @@ async def guess_callback(callback_query, state):
 
     await state.update_data(awaiting_guess=True)
     await callback_query.message.answer(
-        "Напиши название объекта, который ты задумал(а). "
-        "Можно просто «это Юпитер» или «сдаюсь»."
+        "Напиши название предмета, который ты задумал(а). "
+        "Можно просто «это стул» или «сдаюсь»."
     )
 
 
@@ -162,8 +171,8 @@ async def process_answer(message, state, user_id, username):
         return
 
     data = await state.get_data()
-    entity = data.get("entity")
-    if entity is None:
+    obj = data.get("object")
+    if obj is None:
         return
 
     normalized = normalize_text(text)
@@ -174,7 +183,7 @@ async def process_answer(message, state, user_id, username):
             candidate = candidate[len(prefix):]
             break
 
-    exact_guess = find_entity(candidate) or find_entity(normalized)
+    exact_guess = find_object(candidate) or find_object(normalized)
     want_guess = bool(data.get("awaiting_guess")) or candidate != normalized or exact_guess is not None
 
     # Если после кнопки «я знаю ответ» игрок всё же задал вопрос — вернёмся к расспросам
@@ -184,17 +193,17 @@ async def process_answer(message, state, user_id, username):
 
     if want_guess:
         if normalized in ("сдаюсь", "не знаю", "сдаю"):
-            await _finish(message, state, entity, False, user_id, username)
+            await _finish(message, state, obj, False, user_id, username)
             return
 
-        guess = find_entity(candidate) or find_entity(normalized)
-        if guess is not None and guess.get("name") == entity.get("name"):
-            await _finish(message, state, entity, True, user_id, username)
+        guess = exact_guess
+        if guess is not None and guess.get("name") == obj.get("name"):
+            await _finish(message, state, obj, True, user_id, username)
             return
 
         left = data.get("left", MAX_QUESTIONS) - 1
         if left < 0:
-            await _finish(message, state, entity, False, user_id, username)
+            await _finish(message, state, obj, False, user_id, username)
             return
         await state.update_data(left=left, awaiting_guess=False)
         await message.answer(
@@ -203,26 +212,23 @@ async def process_answer(message, state, user_id, username):
         )
         return
 
-    prop = find_property(entity, text)
-    if prop is None:
-        examples = entity.get("examples", [])[:4]
-        sample = "\n".join(f"• {item}" for item in examples)
-        if not sample:
-            sample = "• Это планета?\n• Это самая большая?\n• Есть кольца?"
+    answer = answer_question(obj, text)
+    if answer is None:
+        sample = "\n".join(f"• {item}" for item in GENERIC_EXAMPLES)
         await message.answer(
-            "Не понял признак 🤔 Спроси по-другому. Примеры вопросов про текущий объект:\n"
-            f"{sample}\n\nМожно спрашивать и про состав: «В его составе есть кислород?»"
+            "Не понял признак 🤔 Спроси по-другому. Вот общие примеры:\n"
+            f"{sample}\n\nНапример: «Оно деревянное?», «На нём можно сидеть?»"
         )
         return
 
     left = data.get("left", MAX_QUESTIONS) - 1
     if left < 0:
-        await _finish(message, state, entity, False, user_id, username)
+        await _finish(message, state, obj, False, user_id, username)
         return
 
     await state.update_data(left=left)
-    answer = "Да ✅" if prop.get("answer") else "Нет ❌"
-    await message.answer(f"{answer}\n\n{_status(left, data.get('revealed', []))}")
+    yes = "Да ✅" if answer["answer"] else "Нет ❌"
+    await message.answer(f"{yes}\n\n{_status(left, data.get('revealed', []))}")
 
 
 @router.callback_query(F.data == "game4_menu")
