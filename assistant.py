@@ -22,10 +22,10 @@ from keyboars import KEYBOARD_RECOMMEND, KEYBOARD_HELP
 router = Router()
 
 KEYWORDS = {
-    "play_quiz": ("викторин", "квиз", "опрос", "вопрос", "поиграть викторину"),
-    "play_hangman": ("виселиц", "угадай букв", "угадай слово", "слово по буквам"),
-    "play_tictactoe": ("крестик", "нолик", "крестики нолики", "кн"),
-    "play_game4": ("угадай предмет", "угадай вещь", "20 вопросов", "двадцать вопросов", "игра 4", "четвёрт"),
+    "play_quiz": ("викторин", "квиз", "опрос", "вопрос", "поиграть викторину", "игра 1", "игру 1"),
+    "play_hangman": ("виселиц", "угадай букв", "угадай слово", "слово по буквам", "игра 2", "игру 2"),
+    "play_tictactoe": ("крестик", "нолик", "крестики нолики", "кн", "игра 3", "игру 3"),
+    "play_game4": ("угадай предмет", "угадай вещь", "20 вопросов", "двадцать вопросов", "игра 4", "игру 4", "четвёрт"),
     "leaderboard": ("рейтинг", "топ", "лидерборд", "таблица лидеров", "лучшие игроки"),
     "profile": ("профиль", "моя статистика", "мои очки", "сколько очков"),
     "recommend": ("посоветуй", "рекоменд", "что поиграть", "слабая тема", "тренируй"),
@@ -51,6 +51,11 @@ CANONICAL = {
 EXACT_KEYWORDS = {"топ", "стоп", "ку", "хай", "кн", "выход", "выйти"}
 
 
+def _same_digits(text: str, phrase: str) -> bool:
+    """Не даёт «игра 2» нечётко совпасть с «игра 4» или просто «игра»."""
+    return re.findall(r"\d+", text) == re.findall(r"\d+", phrase)
+
+
 def _keyword_score(normalized: str, keyword: str) -> float:
     """Учитывает опечатки вроде «висилица»"""
     if not keyword:
@@ -61,6 +66,9 @@ def _keyword_score(normalized: str, keyword: str) -> float:
         return 0.0
     if contains_keyword(normalized, keyword):
         return float(len(keyword))
+
+    if not _same_digits(normalized, keyword):
+        return 0.0
 
     best = SequenceMatcher(None, normalized, keyword).ratio()
     for word in re.findall(r"[а-яa-z0-9]+", normalized):
@@ -85,7 +93,10 @@ def detect_intent(text: str) -> tuple[str, float]:
         for keyword in keywords:
             score += _keyword_score(normalized, normalize_text(keyword))
         for phrase in CANONICAL.get(intent, ()):
-            ratio = SequenceMatcher(None, normalized, normalize_text(phrase)).ratio()
+            normalized_phrase = normalize_text(phrase)
+            if not _same_digits(normalized, normalized_phrase):
+                continue
+            ratio = SequenceMatcher(None, normalized, normalized_phrase).ratio()
             if ratio >= 0.62:
                 score += ratio * 8
         if score > best_score:
