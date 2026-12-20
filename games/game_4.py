@@ -11,16 +11,10 @@ from aiogram.fsm.state import State, StatesGroup
 from pathlib import Path
 
 from menu import send_main_menu
+from utils import normalize_text
 from database import async_session, get_or_create_user, update_stats
 from games.game_control import try_exit, GAME_ELO
-from games.guess_object import (
-    GENERIC_EXAMPLES,
-    TAG_LABELS,
-    answer_question,
-    find_object,
-    random_object,
-)
-from games.knowledge import normalize_text
+from games.guess_object import GENERIC_EXAMPLES, TAG_LABELS, answer_question, find_object, random_object
 from games.nlu import parse_question, resolve
 
 router = Router()
@@ -53,7 +47,6 @@ keyboard_question = InlineKeyboardMarkup(inline_keyboard=[
         InlineKeyboardButton(text="◀️ В меню", callback_data="game4_menu"),
     ],
 ])
-
 
 class Game4States(StatesGroup):
     waiting_for_answer = State()
@@ -99,6 +92,7 @@ async def start_round(message, state):
 
 
 async def _record(user_id, username, won):
+    """Вносит изменения в базу данных"""
     async with async_session() as session:
         await get_or_create_user(session, user_id, username)
         await update_stats(session, user_id, WIN_ELO, LOSS_ELO, won)
@@ -106,6 +100,7 @@ async def _record(user_id, username, won):
 
 
 async def _finish(message, state, obj, won, user_id, username):
+    """Завершает игру с победой"""
     await _record(user_id, username, won)
     name = obj.get("name", "неизвестный предмет")
     description = obj.get("description", "обычный предмет")
@@ -167,6 +162,7 @@ async def guess_callback(callback_query, state):
 
 @router.message(Game4States.waiting_for_answer, F.text)
 async def process_answer(message, state, user_id, username):
+    """Обработка признака или попытки сдаться"""
     text = message.text
     if text.startswith("/"):
         return
@@ -260,5 +256,4 @@ async def go_to_menu(callback_query, state):
 
     await state.clear()
     user_msg = callback_query.from_user
-    await send_main_menu(callback_query.message, user_msg.first_name,
-                         user_id=user_msg.id, username=user_msg.username)
+    await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)

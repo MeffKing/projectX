@@ -1,4 +1,4 @@
-"""Простой рекомендатель: ищем тему с наихудшей точностью ответов."""
+"""Ищет тему с наихудшей точностью ответов"""
 
 from random import choice
 from typing import Optional
@@ -8,20 +8,17 @@ from games.knowledge import topics, random_question
 
 
 def weakest_topic(stats) -> Optional[tuple[str, float]]:
-    """Возвращает (тема, доля верных ответов) для самой слабой темы."""
+    """Возвращает (тема, доля верных ответов) для самой слабой темы"""
     if not stats:
         return None
-    scored = [
-        (stat.topic, stat.correct / stat.total if stat.total else 0.0)
-        for stat in stats
-        if stat.total > 0
-    ]
+    scored = [(stat.topic, stat.correct / stat.total) for stat in stats if stat.total > 0]
     if not scored:
         return None
     return min(scored, key=lambda item: item[1])
 
 
 async def recommend_for_user(user_id: int) -> dict:
+    """Подбирает пользователю рекомендацию (тема, вопрос, пояснение)"""
     async with async_session() as session:
         stats = await get_topic_stats(session, user_id)
 
@@ -49,6 +46,7 @@ async def recommend_for_user(user_id: int) -> dict:
 
 
 def format_recommendation(recommendation: dict) -> str:
+    """Превращает словарь из recommend_for_user в готовый текст для пользователя"""
     question = recommendation.get("question")
     if question is None:
         return "💡 Пока не могу ничего посоветовать - база знаний пуста."

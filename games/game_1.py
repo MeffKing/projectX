@@ -95,12 +95,10 @@ async def check_answer(message, state, user_id, username: str | None):
         await get_or_create_user(session, user_id, username)
         user = await update_stats(session, user_id, WIN_ELO, LOSS_ELO, is_win)
         if user is None:
-            await message.answer("Что-то пошло не так, мы не смогли найти ваш профиль :(")
+            await message.answer("Что-то пошло не так, перезапустите бота /start")
             await state.clear()
             return
-        await update_topic_stat(
-            session, user_id, data.get("topic", "Разное"), is_win
-        )
+        await update_topic_stat(session, user_id, data.get("topic", "Разное"), is_win)
         new_elo = user.total_elo
         await session.commit()
 
@@ -127,5 +125,4 @@ async def go_to_menu(callback_query, state):
 
     await state.clear()
     user_msg = callback_query.from_user
-    await send_main_menu(callback_query.message, user_msg.first_name,
-                         user_id=user_msg.id, username=user_msg.username)
+    await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)

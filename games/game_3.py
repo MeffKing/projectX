@@ -6,7 +6,6 @@ from random import choice, randint
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, FSInputFile
 from aiogram import F, Router
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.enums import ChatAction
 
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
@@ -77,6 +76,7 @@ def build_keyboard(board, game_over=False):
 
 
 def minimax(board, depth, is_max, ai_sym, human_sym, alpha, beta):
+    """Использует алгоритм минимакс для получения лучшего хода"""
     result = check_winner(board)
 
     if result == ai_sym:
@@ -125,11 +125,7 @@ def best_move(board, ai_sym, human_sym):
 
 async def start(message, state):
     await state.clear()
-    await message.answer_photo(
-        image,
-        caption="Это крестики-нолики! Выбирай сторону и играй против бота.\nГотов начинать?",
-        reply_markup=keyboard_start,
-    )
+    await message.answer_photo(image, caption="Это крестики-нолики! Выбирай сторону и играй против бота.\nГотов начинать?", reply_markup=keyboard_start)
 
 
 @router.callback_query(F.data == "game3_play")
@@ -241,21 +237,19 @@ async def finish_game(callback_query, state, winner, player_team, board):
     )
 
     if winner == "draw":
-        text = "Ничья 🤝 Ни один из нас не победил. Давай сыграем ещё раз!"
+        text = "Ничья 🤝 Ни один из нас не победил. Давай сыграем ещё раз?"
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
             await update_stats(session, user.id, 0, 0, False)
             await session.commit()
     elif winner == player_team:
-        text = ("Ты победил! 🎉 Неплохо - даже алгоритм minimax иногда проигрывает. "
-                "Сыграем ещё один раунд!")
+        text = ("Ты победил! 🎉 Неплохо - даже мой алгоритм minimax иногда проигрывает. Сыграем ещё один раунд?")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
             await update_stats(session, user.id, WIN_ELO, LOSS_ELO, True)
             await session.commit()
     else:
-        text = ("Я победил 🤖. В этот раз алгоритм minimax оказался быстрее. "
-                "Хочешь реванш? У тебя всё получится!")
+        text = ("Я победил 🤖. В этот раз мой алгоритм minimax тебя выиграл. Хочешь реванш?")
         async with async_session() as session:
             await get_or_create_user(session, user.id, user.username)
             await update_stats(session, user.id, WIN_ELO, LOSS_ELO, False)
@@ -272,12 +266,7 @@ async def go_to_menu(callback_query, state):
         return
     await state.clear()
     user_msg = callback_query.from_user
-    await send_main_menu(
-        callback_query.message,
-        user_msg.first_name,
-        user_id=user_msg.id,
-        username=user_msg.username,
-    )
+    await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)
 
 
 @router.callback_query(F.data == NONE_CALLBACK)

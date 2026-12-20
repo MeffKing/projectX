@@ -44,6 +44,7 @@ async def init_db():
 
 
 async def get_or_create_user(session, user_id, username):
+    """Получает пользователя по user_id; если его нет — создаёт нового"""
     user = await session.get(User, user_id)
     if user is None:
         user = User(user_id=user_id, username=username)
@@ -55,6 +56,7 @@ async def get_or_create_user(session, user_id, username):
 
 
 async def update_stats(session, user_id, win_elo, loss_elo, win):
+    """Обновляет общую статистику пользователя после игры"""
     user = await session.get(User, user_id)
     if user is None:
         return None
@@ -67,7 +69,9 @@ async def update_stats(session, user_id, win_elo, loss_elo, win):
     await session.flush()
     return user
 
+
 async def hide_username(session, user_id):
+    """Переключает флаг hide_username у пользователя."""
     user = await session.get(User, user_id)
     if user is None:
         return None
@@ -75,25 +79,42 @@ async def hide_username(session, user_id):
     await session.commit()
     return user
 
+
 async def get_user_by_id(session, user_id):
+    """Возвращает пользователя по его user_id или None, если он не найден."""
     return await session.get(User, user_id)
 
+
 async def get_user_by_username(session, username):
+    """Ищет пользователя по username без учёта регистра"""
     result = await session.execute(
-        select(User).where(func.lower(User.username) == username.lower(), User.hide_username == False))
+        select(User).where(
+            func.lower(User.username) == username.lower(),
+            User.hide_username == False
+        )
+    )
     return result.scalar_one_or_none()
 
+
 async def get_top_users(session, limit: int = 10, offset: int = 0):
-    result = await session.execute(select(User).order_by(User.total_elo.desc(), User.user_id.asc()).limit(limit).offset(offset))
+    """Возвращает список пользователей для таблицы лидеров."""
+    result = await session.execute(
+        select(User)
+        .order_by(User.total_elo.desc(), User.user_id.asc())
+        .limit(limit)
+        .offset(offset)
+    )
     return list(result.scalars().all())
 
+
 async def get_users_count(session):
+    """Возвращает общее количество пользователей в БД"""
     result = await session.execute(select(func.count(User.user_id)))
     return result.scalar_one()
 
 
 async def update_topic_stat(session, user_id: int, topic: str, correct: bool):
-    """Учитывает ответ викторины в статистике по теме."""
+    """Обновляет количество вопросов по конкретной теме"""
     stat = await session.get(UserTopicStat, (user_id, topic))
     if stat is None:
         stat = UserTopicStat(user_id=user_id, topic=topic)
@@ -106,7 +127,6 @@ async def update_topic_stat(session, user_id: int, topic: str, correct: bool):
 
 
 async def get_topic_stats(session, user_id: int):
-    result = await session.execute(
-        select(UserTopicStat).where(UserTopicStat.user_id == user_id)
-    )
+    """Возвращает все записи статистики пользователя по темам викторины."""
+    result = await session.execute(select(UserTopicStat).where(UserTopicStat.user_id == user_id))
     return list(result.scalars().all())

@@ -2,25 +2,23 @@
 
 Позволяет общаться с ботом свободным текстом («сыграй в виселицу», «покажи топ»),
 а не только кнопками и командами. Алгоритм - взвешенный поиск ключевых слов
-с нечётким сравнением через difflib (без внешних ML-зависимостей).
-"""
+с нечётким сравнением через difflib"""
 
 import re
 from difflib import SequenceMatcher
 
 from aiogram import F, Router
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from database import async_session, get_or_create_user
 from games import game_1, game_2, game_3, game_4
 from games.game_control import try_exit
 from games.knowledge import normalize_text, contains_keyword
 from leaderboard import build_leaderboard
-from profiles import format_profile, KEYBOARD_PROFILE
+from keyboars import KEYBOARD_PROFILE
 from recommendations import recommend_for_user, format_recommendation
-from states import FindStates
 from texts import HELP_TEXT
-from ui import send_image
+from utils import send_image, format_profile, FindStates
+from keyboars import KEYBOARD_RECOMMEND, KEYBOARD_HELP
 
 router = Router()
 
@@ -28,15 +26,14 @@ KEYWORDS = {
     "play_quiz": ("викторин", "квиз", "опрос", "вопрос", "поиграть викторину"),
     "play_hangman": ("виселиц", "угадай букв", "угадай слово", "слово по буквам"),
     "play_tictactoe": ("крестик", "нолик", "крестики нолики", "кн"),
-    "play_game4": ("угадай предмет", "угадай вещь", "20 вопросов", "двадцать вопросов",
-                   "игра 4", "четвёрт"),
+    "play_game4": ("угадай предмет", "угадай вещь", "20 вопросов", "двадцать вопросов", "игра 4", "четвёрт"),
     "leaderboard": ("рейтинг", "топ", "лидерборд", "таблица лидеров", "лучшие игроки"),
     "profile": ("профиль", "моя статистика", "мои очки", "сколько очков"),
     "recommend": ("посоветуй", "рекоменд", "что поиграть", "слабая тема", "тренируй"),
     "help": ("помощь", "как играть", "команды", "правила", "что умеешь"),
     "greeting": ("привет", "здравств", "хай", "ку", "добрый день", "как дела", "добрый вечер"),
     "find": ("найди игрока", "найти игрока", "поиск игрока", "найди юзернейм"),
-    "exit": ("выйти", "выход", "стоп игра", "прекрати игру"),
+    "exit": ("выйти", "выход", "стоп игра", "прекрати игру", "стоп"),
 }
 
 CANONICAL = {
@@ -53,7 +50,7 @@ CANONICAL = {
 
 
 def _keyword_score(normalized: str, keyword: str) -> float:
-    """Учитывает точное вхождение и опечатки вроде «висилица» -> «виселица»."""
+    """Учитывает опечатки вроде «висилица»"""
     if not keyword:
         return 0.0
     if contains_keyword(normalized, keyword):
@@ -92,16 +89,6 @@ def detect_intent(text: str) -> tuple[str, float]:
     return (best_intent, best_score) if best_score >= 3 else ("unknown", best_score)
 
 
-KEYBOARD_HELP = InlineKeyboardMarkup(inline_keyboard=[
-    [InlineKeyboardButton(text="◀️ В меню", callback_data="back_to_menu")]
-])
-
-KEYBOARD_RECOMMEND = InlineKeyboardMarkup(inline_keyboard=[
-    [InlineKeyboardButton(text="✅ Ответить на вопрос", callback_data="try_recommendation")],
-    [InlineKeyboardButton(text="◀️ В меню", callback_data="back_to_menu")],
-])
-
-
 @router.message(F.text)
 async def handle_text(message, state, user_id, username):
     intent, _ = detect_intent(message.text)
@@ -117,23 +104,19 @@ async def handle_text(message, state, user_id, username):
     elif intent == "leaderboard":
         text, keyboard = await build_leaderboard(page=0)
         await send_image(message, text, "leaderboard", reply_markup=keyboard)
+
     elif intent == "profile":
         async with async_session() as session:
             user = await get_or_create_user(session, user_id, username)
         await send_image(message, format_profile(user), "profile", reply_markup=KEYBOARD_PROFILE(user))
+
     elif intent == "recommend":
         recommendation = await recommend_for_user(user_id)
-        await send_image(
-            message, format_recommendation(recommendation), "recommend",
-            reply_markup=KEYBOARD_RECOMMEND,
-        )
+        await send_image(message, format_recommendation(recommendation), "recommend", reply_markup=KEYBOARD_RECOMMEND)
     elif intent == "help":
         await send_image(message, HELP_TEXT, "help", reply_markup=KEYBOARD_HELP)
     elif intent == "greeting":
-        await message.answer(
-            "Привет! 👋 Я GameBot. Могу запустить игру по фразе, показать рейтинг "
-            "или посоветовать тему. Напиши «что умеешь», если нужно подробнее."
-        )
+        await message.answer("Привет! 👋 Я GameBot. Могу запустить игру, показать рейтинг или твой профиль. Напиши «что умеешь», если нужно подробнее.")
     elif intent == "find":
         await state.set_state(FindStates.waiting_username)
         await message.answer("🔎 Введи юзернейм игрока (можно без @):")
@@ -147,7 +130,8 @@ async def handle_text(message, state, user_id, username):
 
 
 @router.callback_query(F.data == "try_recommendation")
-async def try_recommendation(callback_query, state, user_id, username):
+async def try_recommendation(callback_query, state, user_id):
+    """Выбирает самую слабую тему для пользователя"""
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
@@ -159,14 +143,6 @@ async def try_recommendation(callback_query, state, user_id, username):
     await game_1.ask_question(callback_query.message, state, recommendation["question"])
 
 
-@router.message(F.voice)
+@router.message(F.voice | F.audio)
 async def handle_voice(message):
-    await message.answer(
-        "🎙 Голосовой запрос получен, но пока распознавание не подключено. "
-        "Напиши ту же просьбу текстом - я пойму её через слой намерений."
-    )
-
-
-@router.message(F.audio)
-async def handle_audio(message):
-    await handle_voice(message)
+    await message.answer("🎙 Я пока не умею понимать голосовые сообщения. Напиши ту же просьбу текстом - и я сделаю то что ты просишь.")

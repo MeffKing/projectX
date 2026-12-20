@@ -8,7 +8,7 @@ from aiogram.fsm.state import State, StatesGroup
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
 from games.game_control import try_exit, GAME_ELO
-from games.knowledge import normalize_text
+from utils import normalize_text
 
 router = Router()
 
@@ -26,7 +26,7 @@ keyboard_menu = InlineKeyboardMarkup(inline_keyboard=[
 
 WIN_ELO, LOSS_ELO = GAME_ELO[2]
 WORD_BONUS = int(WIN_ELO * 1.5)  # за угадывание целого слова
-MAX_WRONG = 6
+MAX_WRONG = 9
 
 BASE_DIR = Path(__file__).resolve().parent
 HANGMAN_PATH = BASE_DIR / "rus_words.txt"
@@ -60,7 +60,7 @@ async def start(message):
 
 
 async def start_round(message, state):
-    """Начинает новый раунд; используется и кнопкой, и языковым слоем."""
+    """Начинает новый раунд"""
     if not rus_words:
         await message.answer("Слова не найдены :(")
         return
@@ -142,7 +142,7 @@ async def process_letter(message, state):
         if us_in == word:
             await _record_win(message, user_id, username, WORD_BONUS)
             await message.answer(
-                f"🎉 Ты угадал всё слово! Я загадал слово: **{word.capitalize()}**\n\n"
+                f"🎉 Ты угадал всё слово! Я загадывал слово: **{word.capitalize()}**\n\n"
                 f"Тебе начислено +{WORD_BONUS} очков (1.5x за целое слово)",
                 reply_markup=keyboard_menu,
                 parse_mode="Markdown",
@@ -215,5 +215,4 @@ async def go_to_menu(callback_query, state):
 
     await state.clear()
     user_msg = callback_query.from_user
-    await send_main_menu(callback_query.message, user_msg.first_name,
-                         user_id=user_msg.id, username=user_msg.username)
+    await send_main_menu(callback_query.message, user_msg.first_name, user_id=user_msg.id, username=user_msg.username)

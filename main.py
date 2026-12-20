@@ -9,10 +9,9 @@ from database import (
     get_user_by_id, get_or_create_user, hide_username, get_users_count,
 )
 from middlewares import UserMiddleware
-from ui import send_image, KEYBOARD_GAMES
+from utils import send_image, format_profile, FindStates
+from keyboars import KEYBOARD_GAMES, KEYBOARD_PROFILE
 from leaderboard import build_leaderboard, PAGE_SIZE
-from profiles import format_profile, KEYBOARD_PROFILE
-from states import FindStates
 from texts import HELP_TEXT
 from recommendations import recommend_for_user, format_recommendation
 from assistant import router as assistant_router, KEYBOARD_RECOMMEND, KEYBOARD_HELP
@@ -36,7 +35,7 @@ dp.include_router(game_2.router)
 dp.include_router(game_3.router)
 dp.include_router(game_4.router)
 dp.include_router(game_control.router)
-# Языковой слой подключается последним: сначала шанс получают FSM-обработчики игр.
+
 dp.include_router(assistant_router)
 
 
@@ -84,10 +83,7 @@ async def cmd_recommend(message, state, user_id):
     if await try_exit(state, message):
         return
     recommendation = await recommend_for_user(user_id)
-    await send_image(
-        message, format_recommendation(recommendation), "recommend",
-        reply_markup=KEYBOARD_RECOMMEND,
-    )
+    await send_image(message, format_recommendation(recommendation), "recommend", reply_markup=KEYBOARD_RECOMMEND)
 
 
 @dp.message(Command("find"))
@@ -132,10 +128,7 @@ async def games_list_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
-    await send_image(
-        callback_query.message, "Выбирай игру 👇", "games_list",
-        reply_markup=KEYBOARD_GAMES, edit=True,
-    )
+    await send_image(callback_query.message, "Выбирай игру 👇", "games_list", reply_markup=KEYBOARD_GAMES, edit=True,)
 
 
 @dp.callback_query(F.data == "recommend")
@@ -144,13 +137,7 @@ async def recommend_callback(callback_query, state, user_id):
     if await try_exit(state, callback_query.message):
         return
     recommendation = await recommend_for_user(user_id)
-    await send_image(
-        callback_query.message,
-        format_recommendation(recommendation),
-        "recommend",
-        reply_markup=KEYBOARD_RECOMMEND,
-        edit=True,
-    )
+    await send_image(callback_query.message, format_recommendation(recommendation), "recommend", reply_markup=KEYBOARD_RECOMMEND, edit=True)
 
 
 @dp.callback_query(F.data == "game_1")
@@ -191,8 +178,7 @@ async def leaderboard_callback(callback_query, state):
     if await try_exit(state, callback_query.message):
         return
     text, keyboard = await build_leaderboard(page=0)
-    await send_image(callback_query.message, text, "leaderboard",
-                     reply_markup=keyboard, edit=True)
+    await send_image(callback_query.message, text, "leaderboard", reply_markup=keyboard, edit=True)
 
 
 @dp.callback_query(F.data.startswith("lb:page:"))
@@ -214,8 +200,7 @@ async def lb_page(callback_query, state):
         return
 
     text, keyboard = await build_leaderboard(page)
-    await send_image(callback_query.message, text, "leaderboard",
-                     reply_markup=keyboard, edit=True)
+    await send_image(callback_query.message, text, "leaderboard", reply_markup=keyboard, edit=True)
 
 
 @dp.callback_query(F.data == "profile")
@@ -226,8 +211,7 @@ async def profile_callback(callback_query, state, user_id, username=None):
 
     async with async_session() as session:
         user = await get_or_create_user(session, user_id, username)
-    await send_image(callback_query.message, format_profile(user), "profile",
-                     reply_markup=KEYBOARD_PROFILE(user), edit=True)
+    await send_image(callback_query.message, format_profile(user), "profile", reply_markup=KEYBOARD_PROFILE(user), edit=True)
 
 
 @dp.callback_query(F.data == "toggle_hide_username")
@@ -239,8 +223,7 @@ async def toggle_hide_username_callback(callback_query, state, user_id, username
     async with async_session() as session:
         await get_or_create_user(session, user_id, username)
         user = await hide_username(session, user_id)
-    await send_image(callback_query.message, format_profile(user), "profile",
-                     reply_markup=KEYBOARD_PROFILE(user), edit=True)
+    await send_image(callback_query.message, format_profile(user), "profile", reply_markup=KEYBOARD_PROFILE(user), edit=True)
 
 
 @dp.callback_query(F.data == "help")
@@ -248,8 +231,7 @@ async def help_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
-    await send_image(callback_query.message, HELP_TEXT, "help",
-                     reply_markup=KEYBOARD_HELP, edit=True)
+    await send_image(callback_query.message, HELP_TEXT, "help", reply_markup=KEYBOARD_HELP, edit=True)
 
 
 @dp.callback_query(F.data == "back_to_menu")
@@ -262,12 +244,10 @@ async def back_to_menu_callback(callback_query, state):
     message = callback_query.message
 
     try:
-        await send_main_menu(message, user.first_name, user_id=user.id,
-                             username=user.username, edit=True)
+        await send_main_menu(message, user.first_name, user_id=user.id, username=user.username, edit=True)
     except Exception:
         await message.delete()
-        await send_main_menu(message, user.first_name, user_id=user.id,
-                             username=user.username, edit=False)
+        await send_main_menu(message, user.first_name, user_id=user.id, username=user.username, edit=False)
 
 
 async def main():

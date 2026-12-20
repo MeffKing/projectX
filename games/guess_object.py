@@ -1,15 +1,11 @@
-"""База бытовых предметов и разбор вопросов для игры «Угадай предмет».
-
-Все предметы описываются одними и теми же признаками (мебель, кухня,
-круглый, деревянный и т.д.), поэтому вопросы и подсказки не выдают ответ.
-"""
+"""База бытовых предметов и разбор вопросов для игры «Угадай предмет»"""
 
 import json
 from pathlib import Path
 from random import choice
 from typing import Optional
 
-from games.knowledge import contains_keyword, has_negation, normalize_answer, normalize_text
+from utils import contains_keyword, has_negation, normalize_answer, normalize_text
 
 BASE_DIR = Path(__file__).resolve().parent
 OBJECTS_PATH = BASE_DIR / "predmeti.json"
@@ -143,6 +139,7 @@ def answer_question(obj: dict, question_text: str) -> Optional[dict]:
 
 
 def find_object(name: str) -> Optional[dict]:
+    """Ищет объект по названию или одному из его алиасов"""
     normalized = normalize_answer(name)
     for obj in OBJECTS:
         candidates = [obj.get("name", ""), *obj.get("aliases", [])]
@@ -152,4 +149,5 @@ def find_object(name: str) -> Optional[dict]:
 
 
 def random_object() -> Optional[dict]:
+    """Возвращаю рандомный предмет"""
     return choice(OBJECTS) if OBJECTS else None

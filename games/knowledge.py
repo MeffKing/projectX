@@ -5,7 +5,7 @@
 """
 
 import json
-import re
+from utils import normalize_answer
 from pathlib import Path
 from random import choice
 from typing import Optional
@@ -44,31 +44,6 @@ def _load_data() -> dict:
 
 DATA = _load_data()
 quiz_questions: list[dict] = DATA["quiz"]
-
-
-def normalize_text(text: str) -> str:
-    """Приводит текст к нижнему регистру и убирает лишние пробелы."""
-    return re.sub(r"\s+", " ", str(text).lower().replace("ё", "е")).strip()
-
-
-def contains_keyword(text: str, keyword: str) -> bool:
-    """Ищет ключевое слово, отсекая короткие совпадения внутри других слов.
-
-    Например, «год» не должно совпадать с «погода», но должно находиться в «годы».
-    """
-    if len(keyword) <= 4:
-        return re.search(rf"(?<!\w){re.escape(keyword)}", text) is not None
-    return keyword in text
-
-
-def normalize_answer(text: str) -> str:
-    """Нормализует ответ: убирает знаки пунктуации по краям."""
-    return normalize_text(text).strip(" .,!?:;-_()[]«»\"'")
-
-
-def has_negation(text: str) -> bool:
-    """Находит отдельные слова «не», «нет», «без» (не путая с «погодой»)."""
-    return re.search(r"(?<!\w)(не|нет|без)(?!\w)", text) is not None
 
 
 def answers_match(user_answer: str, question: dict) -> bool:

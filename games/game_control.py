@@ -1,3 +1,5 @@
+"""Обработка досрочного выхода из игр"""
+
 import uuid
 
 from aiogram import F, Router
@@ -15,11 +17,11 @@ GAME_ELO = {
     4: (12, 6),
 }
 
-# user_id -> {"state", "data", "win_elo", "loss_elo", "token", "chat_id", "message_id"}
+# user_id: {"state", "data", "win_elo", "loss_elo", "token", "chat_id", "message_id"}
 _pending_exits: dict[int, dict] = {}
 
 
-def make_exit_keyboard(token: str) -> InlineKeyboardMarkup:
+def make_exit_keyboard(token):
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Да, выйти (поражение)",
                               callback_data=f"confirm_exit_yes:{token}")],
@@ -40,6 +42,7 @@ async def _delete_message(bot, chat_id, message_id):
 
 
 async def try_exit(state, message):
+    """Отлавливает все попытки пользователя выйти из игры"""
     current_state = await state.get_state()
 
     if current_state == ExitConfirm.waiting.state:

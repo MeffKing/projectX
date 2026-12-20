@@ -1,24 +1,12 @@
-"""Формирование таблицы лидеров."""
-
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+"""Формирование таблицы лидеров"""
 
 from database import async_session, get_top_users, get_users_count
+from keyboars import KEYBOARD_LEADERBOARD
 
 PAGE_SIZE = 10
 
-
-def KEYBOARD_LEADERBOARD(page):
-    return InlineKeyboardMarkup(inline_keyboard=[
-        [
-            InlineKeyboardButton(text="◀️ Назад", callback_data=f"lb:page:{page - 1}"),
-            InlineKeyboardButton(text="Вперёд ▶️", callback_data=f"lb:page:{page + 1}"),
-        ], [
-            InlineKeyboardButton(text="◀️ В меню", callback_data="back_to_menu")
-        ]
-    ])
-
-
 async def build_leaderboard(page: int = 0):
+    """Формирует таблицу лидеров"""
     async with async_session() as session:
         top = await get_top_users(session, limit=PAGE_SIZE, offset=page * PAGE_SIZE)
         total = await get_users_count(session)
