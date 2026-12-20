@@ -23,6 +23,9 @@ async def recommend_for_user(user_id: int) -> dict:
         stats = await get_topic_stats(session, user_id)
 
     all_topics = topics()
+    valid_topics = set(all_topics)
+    if valid_topics:
+        stats = [stat for stat in stats if stat.topic in valid_topics]
     found = weakest_topic(stats)
 
     if found is not None:
@@ -36,6 +39,8 @@ async def recommend_for_user(user_id: int) -> dict:
     question = random_question(topic) or random_question()
     if question is not None and question.get("topic") != topic:
         topic = question.get("topic", topic)
+        accuracy = None
+        source = "база"
 
     return {
         "topic": topic,

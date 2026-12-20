@@ -1,3 +1,9 @@
+from dotenv import load_dotenv
+load_dotenv()
+
+import os
+import asyncio
+
 from aiogram.filters import Command
 from aiogram import Bot, Dispatcher, F
 
@@ -16,12 +22,6 @@ from texts import HELP_TEXT
 from recommendations import recommend_for_user, format_recommendation
 from assistant import router as assistant_router, KEYBOARD_RECOMMEND, KEYBOARD_HELP
 
-from dotenv import load_dotenv
-import os
-import asyncio
-
-load_dotenv()
-
 BOT_TOKEN = os.environ["BOT_TOKEN"]
 bot = Bot(token=BOT_TOKEN)
 dp = Dispatcher()
@@ -35,7 +35,7 @@ dp.include_router(game_2.router)
 dp.include_router(game_3.router)
 dp.include_router(game_4.router)
 dp.include_router(game_control.router)
-
+# Забирает все, что не приняли роутеры выше
 dp.include_router(assistant_router)
 
 
@@ -43,6 +43,7 @@ dp.include_router(assistant_router)
 async def cmd_start(message, state):
     if await try_exit(state, message):
         return
+    await state.clear()
     user = message.from_user
     await send_main_menu(message, user.first_name, user_id=user.id, username=user.username)
 
@@ -51,6 +52,7 @@ async def cmd_start(message, state):
 async def cmd_games(message, state):
     if await try_exit(state, message):
         return
+    await state.clear()
     await send_image(message, "Выбирай игру 👇", "games_list", reply_markup=KEYBOARD_GAMES)
 
 
@@ -58,6 +60,7 @@ async def cmd_games(message, state):
 async def cmd_leaderboard(message, state):
     if await try_exit(state, message):
         return
+    await state.clear()
     text, keyboard = await build_leaderboard(page=0)
     await send_image(message, text, "leaderboard", reply_markup=keyboard)
 
@@ -66,6 +69,7 @@ async def cmd_leaderboard(message, state):
 async def cmd_help(message, state):
     if await try_exit(state, message):
         return
+    await state.clear()
     await send_image(message, HELP_TEXT, "help", reply_markup=KEYBOARD_HELP)
 
 
@@ -73,6 +77,7 @@ async def cmd_help(message, state):
 async def cmd_profile(message, state, user_id, username: str | None):
     if await try_exit(state, message):
         return
+    await state.clear()
     async with async_session() as session:
         user = await get_or_create_user(session, user_id, username)
     await send_image(message, format_profile(user), "profile", reply_markup=KEYBOARD_PROFILE(user))
@@ -82,7 +87,10 @@ async def cmd_profile(message, state, user_id, username: str | None):
 async def cmd_recommend(message, state, user_id):
     if await try_exit(state, message):
         return
+    await state.clear()
     recommendation = await recommend_for_user(user_id)
+    if recommendation.get("question") is not None:
+        await game_1.prepare_recommendation(state, recommendation["question"])
     await send_image(message, format_recommendation(recommendation), "recommend", reply_markup=KEYBOARD_RECOMMEND)
 
 
@@ -90,18 +98,18 @@ async def cmd_recommend(message, state, user_id):
 async def cmd_find(message, state):
     if await try_exit(state, message):
         return
+    await state.clear()
     await state.set_state(FindStates.waiting_username)
     await message.answer("🔎 Введи юзернейм игрока (можно без @):")
 
 
 @dp.message(FindStates.waiting_username)
 async def process_find_username(message, state):
-    await state.clear()
-
     raw = (message.text or "").strip().lstrip("@")
     if not raw:
         await message.answer("Некорректный юзернейм. Попробуй ещё раз")
         return
+    await state.clear()
 
     async with async_session() as session:
         target = None
@@ -128,6 +136,7 @@ async def games_list_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     await send_image(callback_query.message, "Выбирай игру 👇", "games_list", reply_markup=KEYBOARD_GAMES, edit=True,)
 
 
@@ -136,7 +145,10 @@ async def recommend_callback(callback_query, state, user_id):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     recommendation = await recommend_for_user(user_id)
+    if recommendation.get("question") is not None:
+        await game_1.prepare_recommendation(state, recommendation["question"])
     await send_image(callback_query.message, format_recommendation(recommendation), "recommend", reply_markup=KEYBOARD_RECOMMEND, edit=True)
 
 
@@ -145,6 +157,7 @@ async def game_1_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     await game_1.start(callback_query.message)
 
 
@@ -153,6 +166,7 @@ async def game_2_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     await game_2.start(callback_query.message)
 
 
@@ -169,6 +183,7 @@ async def game_4_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     await game_4.start(callback_query.message)
 
 
@@ -177,16 +192,18 @@ async def leaderboard_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     text, keyboard = await build_leaderboard(page=0)
     await send_image(callback_query.message, text, "leaderboard", reply_markup=keyboard, edit=True)
 
 
 @dp.callback_query(F.data.startswith("lb:page:"))
 async def lb_page(callback_query, state):
-    await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
     page = int(callback_query.data.split(":")[2])
+    if await try_exit(state, callback_query.message):
+        await callback_query.answer()
+        return
+    await state.clear()
 
     async with async_session() as session:
         total = await get_users_count(session)
@@ -199,6 +216,7 @@ async def lb_page(callback_query, state):
         await callback_query.answer("⛔ Это последняя страница", show_alert=True)
         return
 
+    await callback_query.answer()
     text, keyboard = await build_leaderboard(page)
     await send_image(callback_query.message, text, "leaderboard", reply_markup=keyboard, edit=True)
 
@@ -208,6 +226,7 @@ async def profile_callback(callback_query, state, user_id, username=None):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
 
     async with async_session() as session:
         user = await get_or_create_user(session, user_id, username)
@@ -219,6 +238,7 @@ async def toggle_hide_username_callback(callback_query, state, user_id, username
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
 
     async with async_session() as session:
         await get_or_create_user(session, user_id, username)
@@ -231,6 +251,7 @@ async def help_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
     await send_image(callback_query.message, HELP_TEXT, "help", reply_markup=KEYBOARD_HELP, edit=True)
 
 
@@ -239,6 +260,7 @@ async def back_to_menu_callback(callback_query, state):
     await callback_query.answer()
     if await try_exit(state, callback_query.message):
         return
+    await state.clear()
 
     user = callback_query.from_user
     message = callback_query.message

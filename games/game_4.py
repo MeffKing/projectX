@@ -13,7 +13,7 @@ from pathlib import Path
 from menu import send_main_menu
 from utils import normalize_text
 from database import async_session, get_or_create_user, update_stats
-from games.game_control import try_exit, GAME_ELO
+from games.game_control import try_exit, GAME_ELO, is_exit_request
 from games.guess_object import GENERIC_EXAMPLES, TAG_LABELS, answer_question, find_object, random_object
 from games.nlu import parse_question, resolve
 
@@ -116,8 +116,10 @@ async def _finish(message, state, obj, won, user_id, username):
 @router.callback_query(F.data == "game4_play")
 async def play_callback(callback_query, state):
     await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
+    data = await state.get_data()
+    if data.get("game_id") not in (None, 4):
+        if await try_exit(state, callback_query.message):
+            return
     await start_round(callback_query.message, state)
 
 
@@ -130,14 +132,20 @@ async def hint_callback(callback_query, state, user_id, username):
     if obj is None:
         return
 
-    left = data.get("left", MAX_QUESTIONS) - 1
     revealed = list(data.get("revealed", []))
     unseen = [
         TAG_LABELS[tag] for tag in obj.get("tags", [])
         if tag in TAG_LABELS and TAG_LABELS[tag] not in revealed
     ]
 
-    if not unseen or left < 0:
+    if not unseen:
+        await callback_query.message.answer(
+            "💡 Больше подсказок нет — попробуй угадать предмет или задай вопрос."
+        )
+        return
+
+    left = data.get("left", MAX_QUESTIONS) - 1
+    if left < 0:
         await _finish(callback_query.message, state, obj, False, user_id, username)
         return
 
@@ -147,11 +155,16 @@ async def hint_callback(callback_query, state, user_id, username):
         f"💡 Подсказка: {unseen[0]}.\n\n{_status(left, revealed)}",
         reply_markup=keyboard_question,
     )
+    if left <= 0:
+        await _finish(callback_query.message, state, obj, False, user_id, username)
 
 
 @router.callback_query(F.data == "game4_guess")
 async def guess_callback(callback_query, state):
     await callback_query.answer()
+    data = await state.get_data()
+    if data.get("object") is None:
+        return
 
     await state.update_data(awaiting_guess=True)
     await callback_query.message.answer(
@@ -165,6 +178,13 @@ async def process_answer(message, state, user_id, username):
     """Обработка признака или попытки сдаться"""
     text = message.text
     if text.startswith("/"):
+        return
+
+    if is_exit_request(text):
+        if await try_exit(state, message):
+            return
+        await state.clear()
+        await message.answer("Выходим из игры...")
         return
 
     data = await state.get_data()
@@ -211,7 +231,7 @@ async def process_answer(message, state, user_id, username):
             return
 
         left = data.get("left", MAX_QUESTIONS) - 1
-        if left < 0:
+        if left <= 0:
             await _finish(message, state, obj, False, user_id, username)
             return
         await state.update_data(left=left, awaiting_guess=False)
@@ -246,6 +266,8 @@ async def process_answer(message, state, user_id, username):
     await state.update_data(left=left)
     yes = "Да ✅" if verdict == "yes" else "Нет ❌"
     await message.answer(f"{yes}\n\n{_status(left, data.get('revealed', []))}")
+    if left <= 0:
+        await _finish(message, state, obj, False, user_id, username)
 
 
 @router.callback_query(F.data == "game4_menu")

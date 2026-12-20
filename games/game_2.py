@@ -7,7 +7,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats
-from games.game_control import try_exit, GAME_ELO
+from games.game_control import try_exit, GAME_ELO, is_exit_request
 from utils import normalize_text
 
 router = Router()
@@ -112,14 +112,23 @@ async def _lose(message, state, word, user_id, username):
 @router.callback_query(F.data == "game2_play")
 async def game_hang(callback_query, state):
     await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
+    data = await state.get_data()
+    if data.get("game_id") not in (None, 2):
+        if await try_exit(state, callback_query.message):
+            return
     await start_round(callback_query.message, state)
 
 
 @router.message(HangmanStates.waiting_for_answer, F.text)
 async def process_letter(message, state):
     if message.text.startswith("/"):
+        return
+
+    if is_exit_request(message.text):
+        if await try_exit(state, message):
+            return
+        await state.clear()
+        await message.answer("Выходим из виселицы...")
         return
 
     user_id = message.from_user.id

@@ -12,12 +12,11 @@ from aiogram import F, Router
 from database import async_session, get_or_create_user
 from games import game_1, game_2, game_3, game_4
 from games.game_control import try_exit
-from games.knowledge import normalize_text, contains_keyword
 from leaderboard import build_leaderboard
 from keyboars import KEYBOARD_PROFILE
 from recommendations import recommend_for_user, format_recommendation
 from texts import HELP_TEXT
-from utils import send_image, format_profile, FindStates
+from utils import send_image, format_profile, normalize_text, contains_keyword, contains_word, FindStates
 from keyboars import KEYBOARD_RECOMMEND, KEYBOARD_HELP
 
 router = Router()
@@ -49,9 +48,16 @@ CANONICAL = {
 }
 
 
+EXACT_KEYWORDS = {"топ", "стоп", "ку", "хай", "кн", "выход", "выйти"}
+
+
 def _keyword_score(normalized: str, keyword: str) -> float:
     """Учитывает опечатки вроде «висилица»"""
     if not keyword:
+        return 0.0
+    if keyword in EXACT_KEYWORDS:
+        if contains_word(normalized, keyword):
+            return float(len(keyword))
         return 0.0
     if contains_keyword(normalized, keyword):
         return float(len(keyword))
@@ -88,9 +94,11 @@ def detect_intent(text: str) -> tuple[str, float]:
 
     return (best_intent, best_score) if best_score >= 3 else ("unknown", best_score)
 
-
 @router.message(F.text)
 async def handle_text(message, state, user_id, username):
+    if await try_exit(state, message):
+        return
+
     intent, _ = detect_intent(message.text)
 
     if intent == "play_quiz":
@@ -112,6 +120,8 @@ async def handle_text(message, state, user_id, username):
 
     elif intent == "recommend":
         recommendation = await recommend_for_user(user_id)
+        if recommendation.get("question") is not None:
+            await game_1.prepare_recommendation(state, recommendation["question"])
         await send_image(message, format_recommendation(recommendation), "recommend", reply_markup=KEYBOARD_RECOMMEND)
     elif intent == "help":
         await send_image(message, HELP_TEXT, "help", reply_markup=KEYBOARD_HELP)
@@ -133,6 +143,15 @@ async def handle_text(message, state, user_id, username):
 async def try_recommendation(callback_query, state, user_id):
     """Выбирает самую слабую тему для пользователя"""
     await callback_query.answer()
+
+    current_state = await state.get_state()
+    data = await state.get_data()
+    if current_state == game_1.QuizStates.waiting_for_answer.state and data.get("recommendation"):
+        question_text = data.get("question_text")
+        if question_text:
+            await callback_query.message.answer(f"{question_text}\n\nВаш ответ:")
+            return
+
     if await try_exit(state, callback_query.message):
         return
 

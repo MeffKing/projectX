@@ -7,6 +7,7 @@ from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from aiogram.fsm.state import State, StatesGroup
 
 from database import async_session, get_or_create_user, update_stats
+from utils import normalize_text
 
 router = Router()
 
@@ -16,6 +17,17 @@ GAME_ELO = {
     3: (20, 10),
     4: (12, 6),
 }
+
+EXIT_PHRASES = {
+    "выйти", "выход", "выход из игры", "стоп", "стоп игра",
+    "прекрати игру", "хватит", "хватит играть", "надоело",
+    "закончить игру", "завершить игру",
+}
+
+
+def is_exit_request(text: str) -> bool:
+    """Проверяет, хочет ли пользователь выйти из игры текстом."""
+    return normalize_text(text) in EXIT_PHRASES
 
 # user_id: {"state", "data", "win_elo", "loss_elo", "token", "chat_id", "message_id"}
 _pending_exits: dict[int, dict] = {}
@@ -52,8 +64,10 @@ async def try_exit(state, message):
         return False
 
     data = await state.get_data()
-    game_id = data.get("game_id")
+    if data.get("recommendation"):
+        return False
 
+    game_id = data.get("game_id")
     if game_id is None or game_id not in GAME_ELO:
         return False
 
@@ -114,7 +128,7 @@ async def confirm_exit_yes(callback_query, state, user_id, username):
     
     from menu import send_main_menu
 
-    await send_main_menu(callback_query.message, callback_query.message.from_user.first_name, user_id=user_id, username=username) 
+    await send_main_menu(callback_query.message, callback_query.from_user.first_name, user_id=user_id, username=username) 
     
 @router.callback_query(F.data.startswith("confirm_exit_no:"))
 async def confirm_exit_no(callback_query, state, user_id):

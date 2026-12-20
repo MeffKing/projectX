@@ -7,7 +7,7 @@ from aiogram.fsm.state import State, StatesGroup
 
 from menu import send_main_menu
 from database import async_session, get_or_create_user, update_stats, update_topic_stat
-from games.game_control import try_exit, GAME_ELO
+from games.game_control import try_exit, GAME_ELO, is_exit_request
 from games.knowledge import random_question, answers_match
 
 router = Router()
@@ -43,6 +43,28 @@ async def start(message):
     )
 
 
+async def prepare_question(state, question: dict, recommendation: bool = False):
+    """Запоминает вопрос в FSM без отправки сообщения."""
+    await state.update_data(
+        correct_answer=question.get("answer", ""),
+        aliases=question.get("aliases", []),
+        topic=question.get("topic", "Разное"),
+        explanation=question.get("explanation", ""),
+        question_text=question.get("question", ""),
+        game_id=1,
+        recommendation=recommendation,
+    )
+    await state.set_state(QuizStates.waiting_for_answer)
+
+
+async def prepare_recommendation(state, question: dict) -> bool:
+    """Делает вопрос из рекомендации активным, чтобы на него можно было ответить сразу."""
+    if question is None:
+        return False
+    await prepare_question(state, question, recommendation=True)
+    return True
+
+
 async def ask_question(message, state, question: Optional[dict] = None):
     """Задаёт вопрос и переводит пользователя в состояние ответа."""
     if question is None:
@@ -51,14 +73,7 @@ async def ask_question(message, state, question: Optional[dict] = None):
         await message.answer("Вопросы не найдены :(")
         return
 
-    await state.update_data(
-        correct_answer=question.get("answer", ""),
-        aliases=question.get("aliases", []),
-        topic=question.get("topic", "Разное"),
-        explanation=question.get("explanation", ""),
-        game_id=1,
-    )
-    await state.set_state(QuizStates.waiting_for_answer)
+    await prepare_question(state, question)
     await message.answer(f"{question['question']}\n\nВаш ответ:")
 
 
@@ -69,8 +84,10 @@ async def game_vict(message, state):
 @router.callback_query(F.data == "game1_play")
 async def play_callback(callback_query, state):
     await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
+    data = await state.get_data()
+    if data.get("game_id") not in (None, 1):
+        if await try_exit(state, callback_query.message):
+            return
     await ask_question(callback_query.message, state)
 
 
@@ -81,6 +98,13 @@ async def check_answer(message, state, user_id, username: str | None):
 
     if message.text is None:
         await message.answer("Пока я умею понимать только текст. Напиши ещё раз :)")
+        return
+
+    if is_exit_request(message.text):
+        if await try_exit(state, message):
+            return
+        await state.clear()
+        await message.answer("Выходим из викторины...")
         return
 
     data = await state.get_data()

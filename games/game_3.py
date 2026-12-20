@@ -131,8 +131,11 @@ async def start(message, state):
 @router.callback_query(F.data == "game3_play")
 async def game_ttac(callback_query, state):
     await callback_query.answer()
-    if await try_exit(state, callback_query.message):
-        return
+    data = await state.get_data()
+    if data.get("game_id") not in (None, 3):
+        if await try_exit(state, callback_query.message):
+            return
+    await state.clear()
     await state.set_state(TtacStates.waiting_for_answer)
     await state.update_data(game_id=3)
 
@@ -199,11 +202,7 @@ async def tic_tac(callback_query, state):
         return
 
     await state.update_data(board=board)
-    await callback_query.message.edit_reply_markup(
-        reply_markup=build_keyboard(board, game_over=True)
-    )
-
-    await callback_query.message.edit_text("Мой ход... 🤔", reply_markup=build_keyboard(board))
+    await callback_query.message.edit_text("Мой ход... 🤔")
     
     
     mvrnd = randint(1, 100)
