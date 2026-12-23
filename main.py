@@ -4,6 +4,7 @@ load_dotenv()
 import os
 import asyncio
 
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.filters import Command
 from aiogram import Bot, Dispatcher, F
 
@@ -23,7 +24,9 @@ from recommendations import recommend_for_user, format_recommendation
 from assistant import router as assistant_router, KEYBOARD_RECOMMEND, KEYBOARD_HELP
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
-bot = Bot(token=BOT_TOKEN)
+TELEGRAM_PROXY = os.environ["TELEGRAM_PROXY"] if os.environ["TELEGRAM_PROXY"] else None
+session = AiohttpSession(proxy=TELEGRAM_PROXY)
+bot = Bot(token=BOT_TOKEN, session=session)
 dp = Dispatcher()
 
 user_middleware = UserMiddleware()
